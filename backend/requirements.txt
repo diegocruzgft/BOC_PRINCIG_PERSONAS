@@ -1,0 +1,4 @@
+# Solo para Azure Functions / SQL real. El runner local y las pruebas NO necesitan nada (libreria estandar).
+# Versiones NO_DEFINIDO (D3): Kora solo menciona azure-functions 1.24 en el backend real.
+azure-functions
+pyodbc

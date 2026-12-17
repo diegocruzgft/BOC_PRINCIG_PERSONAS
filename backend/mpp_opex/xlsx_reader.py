@@ -1,5 +1,5 @@
 """Lector minimo de .xlsx (solo libreria estandar: zipfile + xml). Lee la PRIMERA hoja del libro.
-Devuelve filas como listas; celdas vacias = None; numeros como int/float; texto como str."""
+Devuelve filas como listas (la posicion i es la fila Excel i+1; filas ausentes = []); celdas vacias = None; numeros como int/float; texto como str."""
 import re
 import zipfile
 import io
@@ -52,6 +52,7 @@ def read_rows(data):
         raise XlsxError("El archivo no es un Excel .xlsx valido (%s)" % exc.__class__.__name__)
     rows = []
     for row in sheet.iter("{%s}row" % NS["m"]):
+        rows.extend([[]] * (int(row.get("r", len(rows) + 1)) - 1 - len(rows)))  # conserva el numero real de fila
         values = []
         for c in row.findall("m:c", NS):
             idx = _col_index(c.get("r"))

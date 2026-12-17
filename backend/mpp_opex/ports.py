@@ -1,0 +1,35 @@
+"""PUERTO del repositorio (arquitectura limpia): el caso de uso solo conoce esta interfaz.
+Adaptadores: adapters/in_memory.py (sandbox y pruebas) y adapters/sql_server.py (pyodbc, escrito y NO ejecutado)."""
+from abc import ABC, abstractmethod
+
+
+class RepositoryError(Exception):
+    """Fallo de infraestructura al escribir (la base debe haber quedado sin cambios)."""
+
+
+class OpexViviendaRepository(ABC):
+    @abstractmethod
+    def get_catalogs(self, producto):
+        """-> domain.Catalogs vigentes (segmentos, lineas, plazos del producto)."""
+
+    @abstractmethod
+    def replace_all(self, records, user, file_name):
+        """Reemplazo TOTAL en una sola transaccion (todo o nada). -> {'loaded', 'replaced', 'fecha_hora'}.
+        Registra la auditoria exitosa. Lanza RepositoryError sin dejar cambios."""
+
+    @abstractmethod
+    def log_rejection(self, user, file_name, detail):
+        """Registra un cargue rechazado en la auditoria (no toca los datos)."""
+
+    @abstractmethod
+    def query(self, filters, page, page_size):
+        """filters: dict de los 4 campos de la llave (None = sin filtro). Orden ascendente de la HU.
+        -> (lista de dict, total)."""
+
+    @abstractmethod
+    def get_last_load(self):
+        """-> {'usuario', 'fecha_hora'} del ultimo cargue exitoso, o None."""
+
+    @abstractmethod
+    def get_audit(self, page, page_size):
+        """-> (lista de dict, total), mas reciente primero."""

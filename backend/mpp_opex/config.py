@@ -7,8 +7,8 @@ PARAM_TYPE = "opex_vivienda"
 PAGE_SIZE = 10  # HU CA3 (fijo)
 
 _DEFAULT_CONFIG = {
-    # NO_DEFINIDO D13: nombres exactos de columna; se toman tal cual la HU (guion bajo, sin tildes).
-    "VALID_COLUMNS": ["Segmento", "Linea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"],
+    # NO_DEFINIDO D13: nombres exactos de columna; se toman tal cual la HU (guion bajo; "Línea" con tilde).
+    "VALID_COLUMNS": ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"],
 }
 
 
