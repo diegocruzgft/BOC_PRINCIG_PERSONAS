@@ -35,3 +35,4 @@ CRUD en pantalla, sin cargue Excel, en el paquete `backend/mpp_admin/` (rutas `/
 | HU | Tabla | Documento |
 | --- | --- | --- |
 | TO_100 | Estamentos (`?table=estamentos`) | `docs/TO_100_ESTAMENTOS.md` |
+| VIV_023 | Seguros Vivienda (`?table=seguros_vivienda`) | `docs/VIV_023_SEGUROS_VIVIENDA.md` |

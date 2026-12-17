@@ -10,7 +10,9 @@ from ..ports import AdminTableRepository
 
 SEEDS = {
     "estamentos": ["ESTAMENTO FICTICIO %s" % c for c in "ABCDEFGHIJKL"],
+    "seguros_vivienda": ["SEGURO FICTICIO %s" % c for c in "ABCDEFGHIJK"],
 }
+SEED_INACTIVE = {"seguros_vivienda": {"SEGURO FICTICIO K"}}  # uno Inactivo para ver que el catalogo no lo ofrece
 # Ids de estamentos "usados" en las tablas de aprobacion ficticias del sandbox (por nombre de tabla)
 SEED_USAGE = {"estamentos": {"TBL_APROB_ESTABLECIMIENTO": {1, 2}, "TBL_APROB_ESTAMENTO_ESPECIALES": {2, 3}}}
 
@@ -38,7 +40,8 @@ class InMemoryAdminRepository(AdminTableRepository):
         self._rows, self._audit, self._next = [], [], 1
         if self._seed_default:
             for desc in SEEDS.get(self.spec.key, []):
-                self._insert({"descripcion": desc, **({"estado": "Activo"} if self.spec.has_estado else {})}, "carga.inicial", audit=False)
+                est = "Inactivo" if desc in SEED_INACTIVE.get(self.spec.key, ()) else "Activo"
+                self._insert({"descripcion": desc, **({"estado": est} if self.spec.has_estado else {})}, "carga.inicial", audit=False)
             seed_usage = SEED_USAGE.get(self.spec.key, {})
             for t in self.spec.usage_tables:
                 self.usage[t] = set(seed_usage.get(t, set()))
@@ -118,6 +121,8 @@ class InMemoryAdminRepository(AdminTableRepository):
             row = self._find(id_)
             if not row:
                 raise NotFound(id_)
+            if not self.spec.deletable:
+                raise AdminError(405, "SIN_BORRADO", "Esta tabla no permite borrado: use el Estado Inactivo")
             if config.FLAGS["ESTAMENTO_BLOCK_DELETE_IF_IN_USE"] and any(id_ in ids for ids in self.usage.values()):
                 raise AdminError(409, "EN_USO", self.spec.in_use_message)
             self._rows.remove(row)
@@ -127,6 +132,8 @@ class InMemoryAdminRepository(AdminTableRepository):
     def catalog(self):
         with self._lock:
             rows = sorted(self._rows, key=lambda r: r["id"])
+        if self.spec.has_estado and config.FLAGS["SEGURO_CATALOG_ONLY_ACTIVE"]:
+            rows = [r for r in rows if r["estado"] == "Activo"]   # S023-3 (por confirmar)
         return [{"id": r["id"], "descripcion": r["descripcion"]} for r in rows]
 
     def audit(self, page, page_size):

@@ -24,6 +24,9 @@ FLAGS = {
     "SEARCH_CASE_SENSITIVE": _flag("SEARCH_CASE_SENSITIVE", False),
     # S100-2: bloquear la eliminacion de un estamento usado en las tablas de aprobacion.
     "ESTAMENTO_BLOCK_DELETE_IF_IN_USE": _flag("ESTAMENTO_BLOCK_DELETE_IF_IN_USE", True),
+    # S023-3 (POR CONFIRMAR con el negocio): el catalogo que consume VIV_024 (catalog_father) ofrece solo seguros Activos
+    # para crear nuevas categorias; los Tipo Seguro ya creados de un seguro Inactivo se conservan. False = ofrecer todos.
+    "SEGURO_CATALOG_ONLY_ACTIVE": _flag("SEGURO_CATALOG_ONLY_ACTIVE", True),
 }
 
 
@@ -53,7 +56,15 @@ ESTAMENTOS = TableSpec(
     products=("LIBRE_INVERSION",),  # S100-4
 )
 
-TABLES = {ESTAMENTOS.key: ESTAMENTOS}
+# S023-1/S023-2: CRUD en pantalla sin cargue Excel y sin borrado fisico (se inactiva con Estado). S023-4: mensaje S0.
+SEGUROS_VIVIENDA = TableSpec(
+    key="seguros_vivienda", hu="VIV_023", title="Seguros Vivienda", view="ADMMPP.VW_SEGUROS_VIVIENDA",
+    sp="ADMMPP_PR.SP_CRUD_SEGUROS_VIVIENDA", max_desc=60,
+    dup_message="El registro que intenta cargar ya existe para la llave {desc}",
+    has_estado=True, deletable=False, products=("VIVIENDA",),
+)
+
+TABLES = {ESTAMENTOS.key: ESTAMENTOS, SEGUROS_VIVIENDA.key: SEGUROS_VIVIENDA}
 
 # Columna que referencia al estamento en las tablas de aprobacion: NO_DEFINIDO (DDL real no disponible). Se asume el
 # mismo nombre del campo (ID_ESTAMENTOS) solo en las tablas ficticias del sandbox.

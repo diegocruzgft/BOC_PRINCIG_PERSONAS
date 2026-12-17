@@ -3,6 +3,9 @@
 const TABLES = {
   estamentos: { title: "Estamentos (TO_100)", deletable: true, estado: false, columns: ["id", "descripcion"], labels: ["ID_ESTAMENTOS", "DESCRIPCION"] },
 };
+TABLES.seguros_vivienda = { title: "Seguros Vivienda (VIV_023)", deletable: false, estado: true,
+  columns: ["id", "descripcion", "estado", "usuario_actualizacion", "fecha_actualizacion"],
+  labels: ["Id seguro", "Descripción", "Estado", "Usuario última actualización", "Fecha y hora (UTC)"] };  // sin borrado: se inactiva con Estado
 const KEY = new URLSearchParams(location.search).get("table") || "estamentos";
 const T = TABLES[KEY] || TABLES.estamentos;
 let page = 1, totalPages = 1, editingId = null;
