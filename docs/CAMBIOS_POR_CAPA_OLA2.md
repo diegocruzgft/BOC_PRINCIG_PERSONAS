@@ -36,3 +36,10 @@ CA3 10 por página; CA4 orden alfabético por los 6 campos y filtros por los mis
 
 Cobertura de CA: CA1 último cargue; CA2 llave de 6 campos; CA3 mensaje S0 con la llave; CA4 10 por página y filtros por los campos de la llave;
 CA5 orden; CA6 reemplazo total y estructura (ignora columnas extra); CA7 sin edición ni borrado.
+
+## VIV_015 CoR por Score Vivienda (`cor_score_vivienda`)
+| Capa | Archivo real y cambio | Sandbox | Validación |
+| --- | --- | --- | --- |
+| Front | `parameter-definitions.config.ts`: entrada `COR_SCORE_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`, 8 `excelColumns`, `sortFields` de S015-1) | `front/parameter-definitions.cor-score-vivienda.snippet.ts` | No compilado |
+| Backend | `CONFIG_JSON_COR_SCORE_VIVIENDA` (8 columnas), registro en `param_types_registry.py` (molde `cor`), `VIEWS_BY_PARAM_TYPE` → `VW_COR_SCORE_VIVIENDA` | spec `COR_SCORE` | Verificado en memoria |
+| SQL | `TBL_COR_SCORE_VIVIENDA` (llave de 7 campos; CHECK plazo y score 0..1000, monto ≥ 0, CoR 0..1), `VW_COR_SCORE_VIVIENDA` (orden S015-1), `SP_MERGE_COR_SCORE_VIVIENDA`. `SP_MERGE_COSTOS_RIESGO`/`VW_COSTOS_RIESGO` (LI) quedan intactos | `db/sql/23_viv_015.sql` | No ejecutado |

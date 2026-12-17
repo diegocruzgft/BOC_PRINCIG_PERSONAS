@@ -55,6 +55,11 @@ FX = {
         segmento=SEGS, linea=LINS, rango_monto_inferior=[0, 50000000], rango_pi_inferior=[0.0, 0.05, 0.1],
         subrogacion=[True, "No"], estado_garantia=["Nuevo", "Usada"]),
         values=lambda i, spec: {"cor_pi_ea": round(0.01 + 0.0025 * (i % 30), 4)}),
+    # S015-1: llave de 7 campos (CA2). Subrogacion mezcla el booleano de Excel y el texto "No".
+    "cor_score_vivienda": dict(seed=15, keys=dict(
+        segmento=SEGS, linea=LINS, rango_plazo_inferior=[12, 60], rango_monto_inferior=[0, 50000000], rango_score_inferior=[0, 500],
+        subrogacion=[True, "No"], estado_garantia=["Nuevo", "Usada"]),
+        values=lambda i, spec: {"cor_score_ea": round(0.02 + 0.0025 * (i % 30), 4)}),
 }
 
 

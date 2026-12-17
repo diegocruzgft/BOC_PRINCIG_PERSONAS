@@ -38,3 +38,11 @@ TO_096/098/099); archivos de más de 20.000 filas (Blob); volúmenes; validació
 | `_duplicados` | `... llave SEG_FICTICIO_B - LINEA_FICTICIA_1 - 0 - 0.1 - No - Usada` (fila 8) |
 | `_fuera_de_rango` | filas 2 (CoR `5`), 3 (monto `-5`), 4 (CoR `abc`) rechazadas; fila 5 (`12.5%`) válida |
 | Orden | monto 9 antes que 100 (numérico); PI 0.05 antes que 0.5; Sí antes que No; Nuevo antes que Usada |
+
+## VIV_015 CoR por Score (`cor_score_vivienda`)
+| Caso | Esperado |
+| --- | --- |
+| `_valido` | 36 registros (10, 10, 10, 6); primera fila `SEG_FICTICIO_A / LINEA_FICTICIA_1 / plazo 12 / monto 0 / score 0 / No / Nuevo`, CoR `0.05` (el orden pone monto y score antes que plazo, S015-1) |
+| Filtros | segmento `seg_ficticio_c` = 8; línea 2 = 18; plazo `60` = 21; monto `0` = 18; score `500` = 19; subrogación `No` = 17, `Sí` = 19; estado `usada` = 17; segmento A + plazo 12 + `No` = 2 |
+| `_duplicados` | `... llave SEG_FICTICIO_A - LINEA_FICTICIA_1 - 12 - 50000000 - 500 - No - Nuevo` (fila 8) |
+| `_fuera_de_rango` | filas 2 (CoR `5`), 3 (plazo `-5`), 4 (CoR `abc`) rechazadas; fila 5 (`12.5%`) válida |

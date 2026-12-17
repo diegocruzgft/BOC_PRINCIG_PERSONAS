@@ -173,4 +173,28 @@ COR_PI = ParamSpec(
     supuestos=("S0", "S016-1", "S016-2", "S016-3", "Q-O2-1"),
 )
 
-SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI)}
+# --- VIV_015: CoR por Score Vivienda; molde `cor` de Libre Inversion. Solo consulta -----------------------------------------
+COR_SCORE = ParamSpec(
+    param_type="cor_score_vivienda", hu="VIV_015", title="CoR por Score Vivienda", sql="COR_SCORE_VIVIENDA",
+    columns=(
+        _c("Segmento", "segmento", "catalog", catalog="segmentos", key=True, filter=True),
+        _c("Línea", "linea", "catalog", catalog="lineas", key=True, filter=True),
+        _c("Rango_plazo_inferior", "rango_plazo_inferior", "int", lo=D(0), hi=D(1000), key=True, filter=True,
+           label="Rango plazo inferior"),  # HU: entero de 0 a 1000 (no se valida contra PRODUCTO_PLAZOS: la HU no lo pide)
+        _c("Rango_monto_inferior", "rango_monto_inferior", "int", lo=D(0), hi=D(INT64_MAX), key=True, filter=True,
+           label="Rango monto inferior"),
+        _c("Rango_score_inferior", "rango_score_inferior", "int", lo=D(0), hi=D(1000), key=True, filter=True,
+           label="Rango score inferior"),
+        _c("Subrogación", "subrogacion", "bool", key=True, filter=True),
+        _c("Estado_garantía", "estado_garantia", "catalog", catalog="estados_garantia", key=True, filter=True, label="Estado garantía"),
+        _c("COR_Score_EA", "cor_score_ea", "pct", label="CoR Score EA", **FRAC),  # S015-2: efectiva anual, decimal de 0 a 1, 4 decimales
+    ),
+    # S015-1: orden de la TABLA de ordenamiento (no el de CA4): Segmento, Linea, Monto, Score, Subrogacion (Si -> No),
+    # Estado garantia (Nuevo -> Usada); Rango_plazo_inferior va como ultimo criterio.
+    sort=("segmento", "linea", "rango_monto_inferior", "rango_score_inferior", "subrogacion", "estado_garantia", "rango_plazo_inferior"),
+    real_files=("CONFIG_JSON_COR (o uno nuevo) y registro en param_types_registry.py", "load_*_use_case.py",
+                "parameter-definitions.config.ts", "SP_MERGE_COSTOS_RIESGO", "VW_COSTOS_RIESGO"),
+    supuestos=("S0", "S015-1", "S015-2", "S015-3", "Q-O2-1"),
+)
+
+SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI, COR_SCORE)}

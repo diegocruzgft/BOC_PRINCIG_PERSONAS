@@ -35,3 +35,17 @@ se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`)
 | Construcción | «Extender `corpi` de LI a VIVIENDA, con Excel y solo lectura»: aquí tipo nuevo `cor_pi_vivienda` (decisión de diseño, ver `PUNTO_TECNICO_OLA2.md`) | — |
 
 Preguntas abiertas VIV_016: **Q-O2-1** (fracción frente a puntos). **Q-016-1**: el orden «de Nuevo a Usada» ¿es alfabético o el del catálogo ESTADO_GARANTÍA (VIV_005)? Hoy coinciden con los datos ficticios.
+
+## VIV_015 CoR por Score Vivienda
+| ID | Supuesto aplicado | Dónde |
+|---|---|---|
+| S0 | Duplicado con los 7 campos de la llave de CA2 (Segmento - Línea - Rango_plazo_inferior - Rango_monto_inferior - Rango_score_inferior - Subrogación - Estado_garantía) | `key_text` |
+| S015-1 | Orden de la **tabla de ordenamiento**: Segmento, Línea, Rango_monto_inferior, Rango_score_inferior, Subrogación (Sí→No), Estado_garantía (Nuevo→Usada); Rango_plazo_inferior como último criterio; se descarta el orden de CA4 | `ParamSpec.sort`; SQL `ORDER BY` |
+| S015-2 | `COR_Score_EA` es tasa efectiva anual, decimal de 0 a 1 (0 % a 100 %) con 4 decimales | `kind='pct'` |
+| S015-3 | Sin validación de coherencia ni solapamiento de rangos; solo la llave única (como `cor` de LI) | prueba `test_s015_3_...` |
+| CA5 | Valida estructura, nombres de columna y columnas duplicadas; ignora columnas adicionales | `validate_file` |
+| Rangos | `Rango_plazo_inferior` y `Rango_score_inferior`: entero de 0 a 1000; `Rango_monto_inferior`: entero ≥ 0. El plazo **no** se valida contra PRODUCTO_PLAZOS (la HU solo da el rango 0-1000) | `Col.lo/hi` |
+| Filtros | CA3 lista Segmento, Línea, Score, Subrogación, Estado_garantía, Monto y Plazo = los 7 campos de la llave | `filter=True` |
+| Construcción | «Extender `cor` a VIVIENDA, con Excel y solo consulta»: aquí tipo nuevo `cor_score_vivienda` | — |
+
+Preguntas abiertas VIV_015: **Q-O2-1** (fracción o puntos). **Q-015-1**: la inconsistencia CA4 / tabla de ordenamiento se resolvió con S015-1; falta que el negocio la confirme. **Q-015-2**: ¿el plazo debe validarse contra producto/plazos (VIV_012) como en VIV_018/019?
