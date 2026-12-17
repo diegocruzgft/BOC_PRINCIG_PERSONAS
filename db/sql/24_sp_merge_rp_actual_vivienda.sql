@@ -1,0 +1,105 @@
+-- HU-VIV_020. Cargue masivo con REEMPLAZO TOTAL, todo o nada (S020-1). Entrada JSON (OPENJSON), igual que el piloto.
+-- Formato: [{"SEGMENTO":"..","LINEA":"..","RANGO_INFERIOR_RP_ACTUAL":-5.5,"CLUSTER_NOMBRE":"..","RANGO_CLUSTER":"..",
+--            "PISO_RP_ACTUAL":-1,"TECHO_RP_ACTUAL":10,"POND_ACTUAL":60,"POND_NUEVO":40}, ...]
+-- Patron de SP_MERGE_TASAS_RENTAB_POND_ACT segun Kora; su codigo real NO esta disponible: este es codigo propio del sandbox. Sin ejecutar.
+-- Defensa en la base: repite catalogos, duplicados, rangos, escala (S020-2) y ponderacion (S020-3). Las banderas por confirmar
+-- llegan como parametros (los fija Python desde rp_actual_config.flags()): @ESCALA_ESTRICTA (1), @VALIDAR_PISO_TECHO (0).
+-- La escala agrupa por Cluster + Rango_cluster (literal de S020-2); si el negocio cambia el grupo, ajustar el PARTITION BY.
+CREATE OR ALTER PROCEDURE ADMMPP_PR.SP_MERGE_RP_ACTUAL_VIVIENDA
+    @JSON                   NVARCHAR(MAX),
+    @USUARIO                VARCHAR(100),
+    @NOMBRE_ARCHIVO         VARCHAR(260) = NULL,
+    @ESCALA_ESTRICTA        BIT = 1,
+    @VALIDAR_PISO_TECHO     BIT = 0,
+    @TOLERANCIA_PONDERACION DECIMAL(9,4) = 0.0001
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+    DECLARE @msg NVARCHAR(2048), @ahora DATETIME2(0) = SYSUTCDATETIME(), @anteriores INT, @nuevos INT;
+    BEGIN TRY
+        IF @JSON IS NULL OR ISJSON(@JSON) <> 1 THROW 50001, 'El contenido a cargar no es un JSON valido.', 1;
+
+        CREATE TABLE #NUEVO (
+            FILA INT IDENTITY(1,1) NOT NULL,
+            SEGMENTO VARCHAR(100) NOT NULL, LINEA VARCHAR(100) NOT NULL, RANGO_INFERIOR_RP_ACTUAL DECIMAL(15,4) NOT NULL,
+            CLUSTER_NOMBRE VARCHAR(100) NOT NULL, RANGO_CLUSTER VARCHAR(100) NOT NULL, PISO_RP_ACTUAL DECIMAL(9,4) NOT NULL,
+            TECHO_RP_ACTUAL DECIMAL(9,4) NOT NULL, POND_ACTUAL DECIMAL(9,4) NOT NULL, POND_NUEVO DECIMAL(9,4) NOT NULL);
+        INSERT INTO #NUEVO (SEGMENTO, LINEA, RANGO_INFERIOR_RP_ACTUAL, CLUSTER_NOMBRE, RANGO_CLUSTER, PISO_RP_ACTUAL, TECHO_RP_ACTUAL, POND_ACTUAL, POND_NUEVO)
+        SELECT SEGMENTO, LINEA, RANGO_INFERIOR_RP_ACTUAL, CLUSTER_NOMBRE, RANGO_CLUSTER, PISO_RP_ACTUAL, TECHO_RP_ACTUAL, POND_ACTUAL, POND_NUEVO
+        FROM OPENJSON(@JSON) WITH (
+            SEGMENTO VARCHAR(100) '$.SEGMENTO', LINEA VARCHAR(100) '$.LINEA',
+            RANGO_INFERIOR_RP_ACTUAL DECIMAL(15,4) '$.RANGO_INFERIOR_RP_ACTUAL',
+            CLUSTER_NOMBRE VARCHAR(100) '$.CLUSTER_NOMBRE', RANGO_CLUSTER VARCHAR(100) '$.RANGO_CLUSTER',
+            PISO_RP_ACTUAL DECIMAL(9,4) '$.PISO_RP_ACTUAL', TECHO_RP_ACTUAL DECIMAL(9,4) '$.TECHO_RP_ACTUAL',
+            POND_ACTUAL DECIMAL(9,4) '$.POND_ACTUAL', POND_NUEVO DECIMAL(9,4) '$.POND_NUEVO');
+        SET @nuevos = (SELECT COUNT(*) FROM #NUEVO);
+        IF @nuevos = 0 THROW 50002, 'El archivo no trae registros.', 1;
+
+        IF EXISTS (SELECT 1 FROM #NUEVO WHERE RANGO_INFERIOR_RP_ACTUAL NOT BETWEEN -9999999999 AND 100       -- S020-5
+                   OR PISO_RP_ACTUAL NOT BETWEEN -100 AND 100 OR TECHO_RP_ACTUAL NOT BETWEEN 0 AND 100
+                   OR POND_ACTUAL NOT BETWEEN 0 AND 100 OR POND_NUEVO NOT BETWEEN 0 AND 100)
+            THROW 50003, 'Hay valores fuera de rango.', 1;
+
+        -- CA2 / S0: mensaje con los 5 campos de la llave
+        SELECT TOP (1) @msg = CONCAT('El registro que intenta cargar ya existe para la llave ', SEGMENTO, ' - ', LINEA, ' - ',
+                                     CONVERT(VARCHAR(30), CAST(RANGO_INFERIOR_RP_ACTUAL AS FLOAT)), ' - ', CLUSTER_NOMBRE, ' - ', RANGO_CLUSTER)
+        FROM #NUEVO GROUP BY SEGMENTO, LINEA, RANGO_INFERIOR_RP_ACTUAL, CLUSTER_NOMBRE, RANGO_CLUSTER HAVING COUNT(*) > 1
+        ORDER BY SEGMENTO, LINEA, RANGO_INFERIOR_RP_ACTUAL, CLUSTER_NOMBRE, RANGO_CLUSTER;
+        IF @msg IS NOT NULL THROW 50004, @msg, 1;
+
+        -- S020-3: ponderacion actual + nueva = 100 con tolerancia (por defecto 0,0001)
+        SELECT TOP (1) @msg = CONCAT('Fila ', FILA, ': la suma de las ponderaciones debe ser 100.') FROM #NUEVO
+        WHERE ABS(POND_ACTUAL + POND_NUEVO - 100) > @TOLERANCIA_PONDERACION ORDER BY FILA;
+        IF @msg IS NOT NULL THROW 50008, @msg, 1;
+
+        -- S020-2 (POR CONFIRMAR): sin Rango_inferior repetido dentro del mismo Cluster y Rango_cluster
+        IF @ESCALA_ESTRICTA = 1
+        BEGIN
+            SELECT TOP (1) @msg = CONCAT('El Rango_inferior_RP_actual ', CONVERT(VARCHAR(30), CAST(RANGO_INFERIOR_RP_ACTUAL AS FLOAT)),
+                                         ' se repite en el Cluster ', CLUSTER_NOMBRE, ' y Rango_cluster ', RANGO_CLUSTER, '.')
+            FROM #NUEVO GROUP BY CLUSTER_NOMBRE, RANGO_CLUSTER, RANGO_INFERIOR_RP_ACTUAL HAVING COUNT(*) > 1
+            ORDER BY CLUSTER_NOMBRE, RANGO_CLUSTER, RANGO_INFERIOR_RP_ACTUAL;
+            IF @msg IS NOT NULL THROW 50009, @msg, 1;
+        END
+
+        -- S020-6 (POR CONFIRMAR, apagada por defecto)
+        IF @VALIDAR_PISO_TECHO = 1 AND EXISTS (SELECT 1 FROM #NUEVO WHERE PISO_RP_ACTUAL > TECHO_RP_ACTUAL)
+            THROW 50010, 'Hay filas con Piso_RP_actual mayor que Techo_RP_actual.', 1;
+
+        -- Catalogos contra las tablas (no listas fijas)
+        IF EXISTS (SELECT 1 FROM #NUEVO n WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.SEGMENTOS s WHERE s.NOMBRE = n.SEGMENTO AND s.ACTIVO = 1))
+            THROW 50005, 'Hay segmentos que no existen en SEGMENTOS.', 1;
+        IF EXISTS (SELECT 1 FROM #NUEVO n WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.LINEAS_CREDITO l WHERE l.NOMBRE = n.LINEA AND l.ACTIVO = 1))
+            THROW 50006, 'Hay lineas que no existen en LINEAS_CREDITO.', 1;
+        IF EXISTS (SELECT 1 FROM #NUEVO n WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.CLUSTERS c WHERE c.NOMBRE = n.CLUSTER_NOMBRE AND c.ACTIVO = 1))
+            THROW 50011, 'Hay clusters que no existen en CLUSTERS.', 1;
+        IF EXISTS (SELECT 1 FROM #NUEVO n WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.RANGOS_CLUSTER r WHERE r.NOMBRE = n.RANGO_CLUSTER AND r.ACTIVO = 1))
+            THROW 50012, 'Hay rangos de cluster que no existen en RANGOS_CLUSTER.', 1;
+
+        BEGIN TRANSACTION;
+            SET @anteriores = (SELECT COUNT(*) FROM ADMMPP.TBL_RP_ACTUAL_VIVIENDA);
+            DELETE FROM ADMMPP.TBL_RP_ACTUAL_VIVIENDA;
+            INSERT INTO ADMMPP.TBL_RP_ACTUAL_VIVIENDA
+                (SEGMENTO, LINEA, RANGO_INFERIOR_RP_ACTUAL, CLUSTER_NOMBRE, RANGO_CLUSTER, PISO_RP_ACTUAL, TECHO_RP_ACTUAL,
+                 POND_ACTUAL, POND_NUEVO, FECHA_CARGUE, USUARIO_CARGUE)
+            SELECT s.NOMBRE, l.NOMBRE, n.RANGO_INFERIOR_RP_ACTUAL, c.NOMBRE, r.NOMBRE, n.PISO_RP_ACTUAL, n.TECHO_RP_ACTUAL,
+                   n.POND_ACTUAL, n.POND_NUEVO, @ahora, @USUARIO
+            FROM #NUEVO n
+            JOIN ADMMPP.SEGMENTOS s ON s.NOMBRE = n.SEGMENTO
+            JOIN ADMMPP.LINEAS_CREDITO l ON l.NOMBRE = n.LINEA
+            JOIN ADMMPP.CLUSTERS c ON c.NOMBRE = n.CLUSTER_NOMBRE
+            JOIN ADMMPP.RANGOS_CLUSTER r ON r.NOMBRE = n.RANGO_CLUSTER;
+            INSERT INTO ADMMPP.TBL_AUDITORIA_RP_ACTUAL_VIVIENDA
+                (FECHA_HORA, USUARIO, RESULTADO, NOMBRE_ARCHIVO, REGISTROS_NUEVOS, REGISTROS_ANTERIORES)
+            VALUES (@ahora, @USUARIO, 'EXITOSO', @NOMBRE_ARCHIVO, @nuevos, @anteriores);
+        COMMIT TRANSACTION;
+
+        SELECT @nuevos AS REGISTROS_CARGADOS, @anteriores AS REGISTROS_REEMPLAZADOS, @ahora AS FECHA_CARGUE;
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;   -- todo o nada
+        THROW;
+    END CATCH
+END;
+GO

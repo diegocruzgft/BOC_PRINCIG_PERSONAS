@@ -6,10 +6,10 @@ import json
 import azure.functions as func
 
 from mpp_opex.handlers import get_audit, get_params, load_params
-from mpp_opex.registry import build_repository
+from mpp_opex.registry import build_repositories
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
-_repo = build_repository()
+_repo = build_repositories()  # {paramType: repositorio}
 
 
 def _json(status, body):

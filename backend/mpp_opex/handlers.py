@@ -18,16 +18,23 @@ def _param_type(query):
     return pt
 
 
+def _repo(repo, pt):
+    """`repo` es un repositorio unico (piloto, compatible) o un dict {paramType: repositorio} (registry.build_repositories)."""
+    return repo[pt] if isinstance(repo, dict) else repo
+
+
 def get_params(repo, query):
     try:
-        return 200, GET_USE_CASES[_param_type(query)](repo).execute(query)
+        pt = _param_type(query)
+        return 200, GET_USE_CASES[pt](_repo(repo, pt)).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
 
 def get_audit(repo, query):
     try:
-        return 200, AUDIT_USE_CASES[_param_type(query)](repo).execute(query)
+        pt = _param_type(query)
+        return 200, AUDIT_USE_CASES[pt](_repo(repo, pt)).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
@@ -63,5 +70,5 @@ def load_params(repo, query, headers, body):
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
     user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
-    result = LOAD_USE_CASES[pt](repo).execute(data, name, user)
+    result = LOAD_USE_CASES[pt](_repo(repo, pt)).execute(data, name, user)
     return (200 if result.ok else 422), result.to_dict()

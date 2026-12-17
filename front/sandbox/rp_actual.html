@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Sandbox RP Actual Vivienda (HU-VIV_020)</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:24px;max-width:1200px;color:#222}
+ .aviso{background:#fff3cd;border:1px solid #e0c36a;padding:8px 12px;border-radius:6px;font-size:13px}
+ table{border-collapse:collapse;width:100%;margin-top:12px} th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:13px}
+ th{background:#f0f0f0} td.n{text-align:right} .filtros input{margin-right:8px;width:150px}
+ .err{color:#a00} .ok{color:#070} #errores li{margin:2px 0} button{margin-right:6px}
+</style>
+</head>
+<body>
+<h1>RP Actual Vivienda</h1>
+<p class="aviso"><b>PANTALLA DEL SANDBOX</b> (HTML+JS sin build, datos ficticios). No es el modulo Angular real; el codigo real
+(no compilado) esta en <code>parameter-definitions.rp-actual-vivienda.snippet.ts</code>. <a href="/">OPEX Vivienda</a></p>
+
+<p><b>Ultimo cargue exitoso:</b> <span id="ultimoTxt">-</span></p>
+
+<fieldset><legend>Cargue masivo (Excel .xlsx) - unica forma de actualizar; reemplaza toda la informacion si el archivo valida</legend>
+ <input type="file" id="archivo" accept=".xlsx">
+ Usuario: <input id="usuario" value="usuario.ficticio" size="16">
+ <button id="cargar">Cargar</button> <button id="reiniciar" title="Solo sandbox con repositorio en memoria">Reiniciar sandbox</button>
+ <p id="estado"></p><ul id="errores"></ul>
+</fieldset>
+
+<div class="filtros"><h3>Filtros</h3>
+ <input id="f_segmento" placeholder="Segmento"><input id="f_linea" placeholder="Línea">
+ <input id="f_cluster" placeholder="Clúster"><input id="f_rango_cluster" placeholder="Rango clúster">
+ <button id="buscar">Buscar</button> <button id="limpiar">Limpiar</button></div>
+
+<table><thead><tr><th>Segmento</th><th>Línea</th><th>Rango inferior RP actual (%)</th><th>Clúster</th><th>Rango clúster</th>
+<th>Piso (%)</th><th>Techo (%)</th><th>Pond. actual (%)</th><th>Pond. nuevo (%)</th></tr></thead>
+<tbody id="filas"></tbody></table>
+<p><button id="ant">Anterior</button><button id="sig">Siguiente</button> <span id="pag"></span></p>
+<script src="rp_actual.js"></script>
+</body>
+</html>
