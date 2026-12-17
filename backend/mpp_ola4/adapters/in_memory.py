@@ -13,6 +13,18 @@ SEED_CATALOGS = {
 }
 
 
+def seed_history_entries():
+    """Historico FICTICIO y determinista para el sandbox: (param_type, producto, usuario, valor, fecha UTC).
+    Incluye cargues cerca de la medianoche UTC para ver el cambio a hora de Colombia (UTC-5)."""
+    out = []
+    for i, (pt, productos) in enumerate(config.HISTORY_PARAMS_PRODUCTS.items()):
+        for producto in productos:
+            for k, (mes, dia, hora) in enumerate([(1, 15, 14), (2, 28, 3), (3, 2, 3), (3, 2, 12), (6, 30, 20), (9, 1, 4), (12, 10, 18)]):
+                out.append((pt, producto, "usuario.ficticio%d" % (1 + (i + k) % 3), round(1.0 + 0.5 * i + 0.25 * k, 2),
+                            datetime(2026, mes, dia, hora, 30, 0, tzinfo=timezone.utc)))
+    return out
+
+
 def _now():
     return datetime.now(timezone.utc).replace(microsecond=0)
 
@@ -22,16 +34,20 @@ def iso(dt):
 
 
 class InMemoryOla4Repository(Ola4Repository):
-    def __init__(self, catalogs=None, clock=_now):
+    def __init__(self, catalogs=None, clock=_now, seed_history=False):
         self.catalogs = {k: list(v) for k, v in (SEED_CATALOGS if catalogs is None else catalogs).items()}
         self.clock = clock
         self._data, self._audit = {}, []
+        self._values, self._seed_history = [], seed_history
+        if seed_history:
+            self._values = [self._value(*e) for e in seed_history_entries()]
         self._lock = threading.Lock()
         self.fail_on_replace = False  # solo pruebas: simula una caida a mitad del cargue
 
     def reset(self):
         with self._lock:
             self._data, self._audit = {}, []
+            self._values = [self._value(*e) for e in seed_history_entries()] if self._seed_history else []
 
     def get_catalog(self, name):
         return list(self.catalogs.get(name, []))
@@ -75,3 +91,18 @@ class InMemoryOla4Repository(Ola4Repository):
     def audit_rows(self, param_type):
         with self._lock:
             return [dict(a) for a in self._audit if a["param_type"] == param_type]
+
+    @staticmethod
+    def _value(param_type, producto, usuario, valor, fecha_utc):
+        return {"param_type": param_type, "producto": producto, "usuario": usuario, "valor": valor, "fecha_utc": fecha_utc}
+
+    def add_value(self, param_type, producto, usuario, valor, fecha_utc):
+        with self._lock:
+            self._values.append(self._value(param_type, producto, usuario, valor, fecha_utc))
+
+    def get_values(self, param_type, desde_utc, hasta_utc):
+        with self._lock:
+            rows = [(i, v) for i, v in enumerate(self._values)
+                    if v["param_type"] == param_type and desde_utc <= v["fecha_utc"] < hasta_utc]
+        rows.sort(key=lambda iv: (iv[1]["fecha_utc"], iv[0]), reverse=True)  # mas reciente primero; empate: el ultimo registrado primero
+        return [{k: v[k] for k in ("producto", "usuario", "fecha_utc", "valor")} for _, v in rows]

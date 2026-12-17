@@ -27,3 +27,13 @@ class Ola4Repository(ABC):
     @abstractmethod
     def get_last_load(self, param_type):
         """-> {'usuario','fecha_hora'} del ultimo cargue exitoso o None."""
+
+    # --- TO_117: historico de parametros de valor unico (en el real: tablas TBL_* y endpoint get-audit) ---
+    @abstractmethod
+    def add_value(self, param_type, producto, usuario, valor, fecha_utc):
+        """Registra un valor cargado (lo usan las pruebas y el sandbox; en el real lo escribe el guardado existente)."""
+
+    @abstractmethod
+    def get_values(self, param_type, desde_utc, hasta_utc):
+        """Valores con desde_utc <= fecha_cargue < hasta_utc (datetime UTC naive o aware), del MAS RECIENTE al MAS ANTIGUO.
+        -> lista de dict {producto, usuario, fecha_utc, valor}."""

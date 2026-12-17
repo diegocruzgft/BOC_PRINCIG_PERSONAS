@@ -27,6 +27,22 @@ Pruebas automáticas: `python3 -m unittest discover -s tests -v`.
 | 116-5 | Columna faltante | Cargar `planta_comercial_columna_faltante.xlsx` | Rechazado: falta `ZONA COMERCIAL` |
 | 116-6 | Bandera | `OLA4_S116_DUP_IGNORE_CASE_AND_SPACES=0` al arrancar el runner y repetir 116-4 | Se acepta (solo se compara el texto exacto) |
 
+## TO_117 Descarga del histórico
+El sandbox arranca con histórico **ficticio** (7 cargues por parámetro y producto, 2026; `pi_max_value` y `min_rate_padlock` con LI y Vivienda; incluye
+cargues cerca de la medianoche UTC). Parámetros: `usury_rate` etc. Rol sandbox por defecto: `Administrador Pricing Personas`.
+| # | Caso | Pasos | Resultado esperado |
+| --- | --- | --- | --- |
+| 117-1 | Descarga válida | Parámetro «Valor PI máxima», 01/01/2026 a 31/12/2026, «Descargar Excel» | Se descarga `historico_pi_max_value_2026-01-01_2026-12-31.xlsx`: columnas Producto, Usuario que hizo el cargue, Fecha de cargue, Valor cargado; 14 filas (LI y Vivienda), la más reciente primero |
+| 117-2 | Parámetro de un solo producto | «Tasa de usura», mismo rango | 7 filas, todas Libre Inversión |
+| 117-3 | Rango obligatorio | Dejar una o ambas fechas vacías | Mensaje de error «La fecha ... es obligatoria»; no se descarga nada |
+| 117-4 | Fin menor que inicio | Desde 02/05/2026, hasta 01/05/2026 | Error «La fecha fin debe ser mayor o igual a la fecha inicial» |
+| 117-5 | Mismo día y día actual | Desde = hasta = una fecha con datos; y desde = hasta = hoy | Un día válido; hoy sin datos -> mensaje del caso 117-6 |
+| 117-6 | Sin datos | Rango 01/01/2020 a 31/01/2020 | «Sin información para el rango seleccionado»; no se genera archivo |
+| 117-7 | Máximo 12 meses | 01/01/2026 a 31/12/2026 (válido); 01/01/2026 a 01/01/2027 | El segundo muestra «El rango maximo permitido es de 12 meses» (S117-5, por confirmar) |
+| 117-8 | Hora de Colombia | `usury_rate`, 01/03/2026 a 01/03/2026 | 1 fila con fecha `2026-03-01 22:30:00` (cargue de las 03:30 UTC del 02/03) |
+| 117-9 | Rol | Cambiar el campo Rol a `Analista` | Error «Solo el rol Administrador Pricing Personas puede descargar el historico» (403 por HTTP) |
+| 117-10 | Por HTTP | `curl -H "X-Rol: Administrador Pricing Personas" -o h.xlsx "http://127.0.0.1:8078/api/download-history?paramType=pi_max_value&fechaInicio=2026-01-01&fechaFin=2026-12-31"` | Excel descargado (el tipo `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) |
+
 ## Pruebas que requieren al banco (no se pueden hacer aquí)
 Ejecutar `db/sql_ola4/*.sql` y `SP_MERGE_SEGMENTOS_ESPECIALES` real en SQL Server; compilar el cambio Angular en el módulo real; catálogos
-reales; autenticación/roles reales (Azure AD/APIM); volúmenes.
+reales; autenticación/roles reales (Azure AD/APIM); las 5 tablas reales y `get-audit` (¿conservan historial?); volúmenes.

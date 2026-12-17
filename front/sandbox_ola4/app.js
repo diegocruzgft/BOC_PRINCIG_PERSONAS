@@ -50,6 +50,32 @@ function gridSection(cfg) {
   return { node: sec, refresh: grid };
 }
 
+// TO_117: descarga del historico (rango de fechas obligatorio). El rol sandbox viaja en X-Rol; el real lo toma del token.
+function historySection() {
+  const tipos = [["penalty_cred_acc", "Castigo abono a cuenta"], ["usury_rate", "Tasa de usura"], ["currentDeposists_percentageAv", "Porcentaje disponibilidad depósitos actuales"],
+    ["pi_max_value", "Valor PI máxima"], ["min_rate_padlock", "Spread tasa mínima modelo"]];
+  const sel = el("select", {}, ...tipos.map(([v, l]) => el("option", { value: v, textContent: l })));
+  const ini = el("input", { type: "date" }), fin = el("input", { type: "date" });
+  const rol = el("input", { value: "Administrador Pricing Personas", size: 30 });
+  const msg = el("p");
+  async function descargar() {
+    const p = new URLSearchParams({ paramType: sel.value, fechaInicio: ini.value, fechaFin: fin.value });
+    const r = await fetch("/api/download-history?" + p, { headers: { "X-Rol": rol.value } });
+    if ((r.headers.get("Content-Type") || "").includes("spreadsheetml")) {
+      const a = el("a", { href: URL.createObjectURL(await r.blob()), download: (r.headers.get("Content-Disposition") || "").split('filename="')[1]?.replace('"', "") || "historico.xlsx" });
+      document.body.append(a); a.click(); a.remove();
+      msg.textContent = "Descarga generada."; msg.className = "ok";
+    } else {
+      const d = await r.json();
+      msg.textContent = d.error || d.mensaje; msg.className = r.ok ? "" : "err";
+    }
+  }
+  const node = el("section", {}, el("h2", { textContent: "TO_117 Descarga del histórico (parámetros de valor único)" }),
+    el("p", { textContent: "Rango de fechas obligatorio (inclusivo, hora de Colombia, máximo 12 meses). Solo el rol Administrador Pricing Personas." }),
+    el("div", {}, sel, " Desde ", ini, " Hasta ", fin, " Rol (sandbox): ", rol, el("button", { textContent: "Descargar Excel", onclick: descargar })), msg);
+  return { node };
+}
+
 const SECTIONS = [
   gridSection({
     type: "special_segments", title: "TO_114 Tasas segmentos especiales",
@@ -64,6 +90,7 @@ const SECTIONS = [
     columns: [["codigo", "Código del comercial"], ["usuario_comercial_originador", "Usuario comercial originador"], ["zona_comercial", "Zona comercial"]],
     filters: [],
   }),
+  historySection(),
 ];
 SECTIONS.forEach((s) => { $("secciones").append(s.node); s.refresh && s.refresh(); });
 $("reiniciar").onclick = async () => { await fetch("/sandbox/reset", { method: "POST" }); location.reload(); };

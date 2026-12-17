@@ -10,4 +10,4 @@ GET_USE_CASES = {"special_segments": GetSpecialSegmentsUseCase, "commercial_plan
 
 def build_repository():
     from .adapters.in_memory import InMemoryOla4Repository
-    return InMemoryOla4Repository()
+    return InMemoryOla4Repository(seed_history=True)  # el sandbox arranca con historico ficticio de TO_117

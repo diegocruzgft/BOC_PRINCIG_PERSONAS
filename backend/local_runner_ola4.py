@@ -1,5 +1,4 @@
-"""Runner local de la Ola 4 (http.server, solo libreria estandar, 127.0.0.1). Expone get-params, load-params (y, con TO_117,
-download-history) y sirve front/sandbox_ola4. Uso: python3 backend/local_runner_ola4.py (RUNNER_PORT, 8078 por defecto).
+"""Runner local de la Ola 4 (http.server, solo libreria estandar, 127.0.0.1). Expone get-params, load-params y download-history (TO_117) y sirve front/sandbox_ola4. Uso: python3 backend/local_runner_ola4.py (RUNNER_PORT, 8078 por defecto).
 Extra del sandbox: POST /sandbox/reset borra datos y auditoria."""
 import json
 import mimetypes
@@ -10,7 +9,7 @@ from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mpp_ola4 import config  # noqa: E402
-from mpp_ola4.handlers import get_params, load_params  # noqa: E402
+from mpp_ola4.handlers import download_history, get_params, load_params  # noqa: E402
 from mpp_ola4.registry import build_repository  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox_ola4")
@@ -33,6 +32,12 @@ def make_handler(repo):
             q = dict(parse_qsl(u.query))
             if u.path == "/api/get-params":
                 return self._send(*get_params(repo, q))
+            if u.path == "/api/download-history":
+                status, out = download_history(repo, q, {k.lower(): v for k, v in self.headers.items()})
+                if status == 200 and "content" in out:
+                    return self._send(200, out["content"], out["content_type"],
+                                      {"Content-Disposition": 'attachment; filename="%s"' % out["filename"]})
+                return self._send(status, out)
             name = "index.html" if u.path == "/" else os.path.basename(u.path)
             path = os.path.join(STATIC, name)
             if os.path.isfile(path):

@@ -44,3 +44,8 @@ PC_COLS = ["CÓDIGO DEL COMERCIAL", "USUARIO COMERCIAL ORIGINADOR", "ZONA COMERC
 
 def pc_row(codigo="COM001", usuario="usuario.ficticio1", zona="ZONA_NORTE"):
     return [codigo, usuario, zona]
+
+
+def read_xlsx(data):
+    from mpp_opex.xlsx_reader import read_rows
+    return read_rows(data)

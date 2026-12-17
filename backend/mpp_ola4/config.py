@@ -33,6 +33,24 @@ PARAMS = {
 }
 
 
+# TO_117 - criterio 1: los 5 parametros de valor unico. serviceType -> (nombre visible, productos). S117-1: LI y Vivienda;
+# Valor PI maxima y Spread tasa minima existen para los dos (molde); los otros tres solo para Libre Inversion en el molde.
+PRODUCT_LI, PRODUCT_VIV = "Libre Inversión", "Vivienda"
+HISTORY_PARAMS = {
+    "penalty_cred_acc": "Castigo abono a cuenta",
+    "usury_rate": "Tasa de usura",
+    "currentDeposists_percentageAv": "Porcentaje disponibilidad depósitos actuales",
+    "pi_max_value": "Valor PI máxima",
+    "min_rate_padlock": "Spread tasa mínima modelo",
+}
+HISTORY_PARAMS_PRODUCTS = {
+    "penalty_cred_acc": [PRODUCT_LI], "usury_rate": [PRODUCT_LI], "currentDeposists_percentageAv": [PRODUCT_LI],
+    "pi_max_value": [PRODUCT_LI, PRODUCT_VIV], "min_rate_padlock": [PRODUCT_LI, PRODUCT_VIV],
+}
+HISTORY_COLUMNS = ["Producto", "Usuario que hizo el cargue", "Fecha de cargue", "Valor cargado"]
+NO_DATA_MESSAGE = "Sin información para el rango seleccionado"  # S117-4
+
+
 def env(name, default=None):
     return os.environ.get(name, default)
 

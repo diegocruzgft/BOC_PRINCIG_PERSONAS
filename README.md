@@ -29,7 +29,7 @@ Reiniciar: botón «Reiniciar sandbox» (o `curl -X POST http://127.0.0.1:8077/s
 
 Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUNTO_TECNICO_OPEX_VIVIENDA.md`.
 
-## Ola 4 (rama `feature/SF-216-171226-ola4`): mejoras TO_114, TO_116 y TO_117
+## Ola 4 (rama `feature/SF-216-171226-ola4`): mejoras TO_114, TO_116 y TO_117 (HU construidas: las 3)
 Mejoras a parámetros existentes, construidas sobre el sandbox (el código real no está aquí). Código en `backend/mpp_ola4/`, SQL en
 `db/sql_ola4/` (**no ejecutado**), snippets de front en `front/ola4/` (**no compilados**), pantalla en `front/sandbox_ola4/`.
 ```bash

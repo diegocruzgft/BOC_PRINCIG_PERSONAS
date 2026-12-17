@@ -86,3 +86,44 @@ Sin supuesto propio: celda vacía = error (molde: `skipEmptyCellsValidation` apa
 
 ### Qué no se pudo validar sin el banco
 `load_commercial_plant_use_case` y `SP_INSERT/GET_PLANTA_COMERCIAL` reales y su comportamiento actual (reemplazo total o inserción), SQL Server, compilación Angular, volumen de datos reales, validación del negocio de S116-1.
+
+---
+## TO_117 Descarga del histórico de parámetros de valor único
+
+### Construido (sandbox)
+| Criterio | Dónde | Estado |
+| --- | --- | --- |
+| 1 Excel con usuario, fecha de cargue y valor, para los 5 parámetros (Castigo abono a cuenta `penalty_cred_acc`, Tasa usura `usury_rate`, Porcentaje disponibilidad depósitos actuales `currentDeposists_percentageAv`, Valor PI máxima `pi_max_value`, Spread tasa mínima modelo `min_rate_padlock`) | `history.DownloadHistoryUseCase` + `xlsx_out.py`; endpoint `GET /api/download-history`; columnas **Producto** (S117-1), Usuario que hizo el cargue, Fecha de cargue, Valor cargado | VERIFICADO (el .xlsx se relee en las pruebas) |
+| 2 Rango obligatorio, fin >= inicio (puede ser hoy), error si es inválido, orden del más reciente al más antiguo | `parse_date`, `validate_range`; `get_values` ordena descendente | VERIFICADO |
+| S117-2 hora de Colombia, rango inclusivo | Se convierte a UTC-5 (`OLA4_S117_TZ_OFFSET_HOURS`); pruebas en los bordes 23:59:59 / 00:00:00 | VERIFICADO |
+| S117-3 solo rol Administrador Pricing Personas | `Forbidden` -> 403 (rol en cabecera `X-Rol` solo en sandbox; `OLA4_S117_ENFORCE_ROLE`) | VERIFICADO la regla; la **autenticación real no** |
+| S117-4 sin datos | 200 con `{"sin_datos":true,"mensaje":"Sin información para el rango seleccionado"}`, sin archivo | VERIFICADO |
+| S117-5 máximo 12 meses (**por confirmar**) | `OLA4_S117_MAX_RANGE_MONTHS` (0 = sin límite). Se cuenta por meses calendario inclusivos: 01-01 a 31-12 sí; 01-01 a 01-01 del año siguiente no | VERIFICADO |
+| Consulta SQL del histórico | `db/sql_ola4/13_historico_valor_unico.sql` (`AT TIME ZONE 'SA Pacific Standard Time'`) | ESCRITO, NO EJECUTADO |
+| Pantalla sandbox | Sección con lista de parámetros, fechas, rol y botón (descarga con `Blob`) | Sintaxis JS; no abierta en navegador |
+
+### Qué cambiar en el código real (por archivo)
+| Archivo real | Cambio |
+| --- | --- |
+| Componente del formulario `single-form` y su plantilla (front) | Selector de fecha inicial y fecha fin (obligatorios) y botón "Descargar histórico", solo para los 5 `serviceType` y solo con el rol Administrador Pricing Personas. Ver `front/ola4/history_download.snippet.ts` |
+| `personalParameters.service.ts` (`getPersonalAudit(param, fechaInicio, fechaFin)`) | **Sin cambio de firma** (ya recibe el rango, según Kora). Usarlo para pedir el histórico y exportar con `file-saver` |
+| Backend: endpoint `get-audit` y su caso de uso | Confirmar qué devuelve hoy para estos 5 parámetros. Agregar: validar rango (obligatorio, `fin >= inicio`, máximo 12 meses si se confirma), validar rol (Administrador Pricing Personas), filtrar por fecha de cargue **en hora de Colombia, inclusivo**, devolver ordenado de más reciente a más antiguo, y la columna Producto para `pi_max_value` y `min_rate_padlock` (y, por S117-1, también para los otros tres). Referencia: `backend/mpp_ola4/history.py` |
+| SQL: `TBL_CASTIGOS_ABONO_CRED`, `TBL_TASAS_USURA`, `TBL_PORCENTAJE_DEPOSITOS_ACT`, `TBL_VALOR_PI_MAX`, `TBL_MODELO_TASAS_CANDADO` | **Verificar que cada tabla conserva historial** (un registro por cargue con usuario, fecha de creación y valor) y no solo el valor vigente; si alguna actualiza en sitio, el histórico se pierde y hay que usar `TBL_CONFIG_AUDITORIA_PARAMETROS`. Comprobar si la fecha se guarda en UTC o en hora local. Referencia de la consulta: `db/sql_ola4/13_historico_valor_unico.sql` |
+| Roles / APIM | Habilitar la descarga solo para Administrador Pricing Personas (nombre real del rol/claim: no conocido) |
+
+### Supuestos aplicados
+S117-1 (LI y Vivienda; columna Producto), S117-2 (fecha de creación = fecha de cargue, Colombia UTC-5, rango inclusivo), S117-3 (rol), S117-4 (mensaje sin datos), S117-5 (12 meses, por confirmar).
+Sin supuesto propio más allá de la petición: formato de fecha del filtro `AAAA-MM-DD`; fecha del Excel `AAAA-MM-DD hh:mm:ss`; sin límite de fecha futura.
+
+### Preguntas abiertas
+- **Q-117-1** ¿Estas 5 tablas conservan historial por cargue? (decide si se puede construir el histórico sin tocar el guardado).
+- **Q-117-2** Columnas reales de usuario, fecha de creación y valor en cada tabla; si la fecha está en UTC o en hora local.
+- **Q-117-3** Rol: nombre exacto en el token/APIM; qué debe responder a otros roles (403 en el sandbox) y si además se oculta el botón.
+- **Q-117-4** Para los parámetros que existen solo para Libre Inversión (Castigo abono, Tasa usura, % disponibilidad) ¿se muestra la columna Producto igual? (S117-1: sí).
+- **Q-117-5** Límite de 12 meses: ¿contado inclusivo (como aquí) o con otra regla? ¿Fechas futuras permitidas?
+- **Q-117-6** ¿El Excel se arma en el backend (como en el sandbox) o en el front con la librería actual?
+- **Q-117-7** Formato de la fecha de cargue en el Excel y del valor (decimales, % o fracción) para cada parámetro.
+- **Q-117-8** El rechazo por rol y por rango, ¿debe quedar auditado en `TBL_CONFIG_AUDITORIA_PARAMETROS`?
+
+### Qué no se pudo validar sin el banco
+Estructura real de las 5 tablas y `get-audit`; zona horaria de los datos reales; SQL Server (`AT TIME ZONE`); roles reales (Azure AD/APIM); compilación Angular y `file-saver` en el módulo real; volumen del histórico; validación del negocio de S117-5.
