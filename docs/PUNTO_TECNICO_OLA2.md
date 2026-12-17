@@ -1,0 +1,15 @@
+# Punto técnico de la Ola 2: ¿tipo de parámetro nuevo o extender el de Libre Inversión? (por HU)
+
+**Decisión aplicada (pendiente de confirmar por las personas):** igual que el piloto VIV_018 (`PUNTO_TECNICO_OPEX_VIVIENDA.md`), cada
+HU se modeló como **tipo de parámetro nuevo** (`serviceType`, `CONFIG_JSON_<TIPO>`, `TBL_`, `VW_`, `SP_MERGE_` propios), sin
+tocar nada de Libre Inversión.
+
+**Lo que Kora respalda y lo que no.** El molde (`molde_parametro_pricing`) dice «Extender a VIVIENDA» para estas HU y mapea cada una a un
+tipo de LI (`actp`, `corpi`, `cor`, `oie`, `tp`/`ctp`, `ftp`). Pero **Kora solo trae las columnas exactas de un tipo de LI**:
+`CONFIG_JSON_OPEX = {VALID_COLUMNS: [SEGMENTO OPEX, MONTO RANGO INFERIOR, OPEX NUEVA OPERACIÓN]}`. De los demás `CONFIG_JSON_*` solo hay el nombre
+(y, en S021-1, que `CONFIG_JSON_CTP` trae «RENTABILIDAD OBJETIVO NAMV» y «PARÁMETRO CUMPLIMIENTO R.O.»). Por eso **no se puede comprobar,
+columna por columna, si las columnas de Vivienda coinciden con las de LI**. Lo que sí se sabe se resume por HU:
+
+| HU | Parámetro LI de referencia | ¿Coinciden las columnas con LI? | Evidencia |
+| --- | --- | --- | --- |
+| VIV_022 | `actp` (Ajuste cumplimiento RO), `SP_MERGE_TASAS_AJU_CUMPLMNT_RO`, `VW_TASAS_AJUSTE_CUMPLIMIENTO_RO` | **No se puede confirmar; probablemente NO.** Vivienda: Segmento, Línea, Destino, Tipo tasa, Cluster, Rango_cluster, Ajuste_Cumplimiento_RO (7) | Kora no trae `CONFIG_JSON_ACTP`. El estilo de nombres de Vivienda (guion bajo) no es el de LI (`SEGMENTO OPEX`, `MONTO RANGO INFERIOR`, `OPEX NUEVA OPERACIÓN`, con espacios). Que existan `SP_MERGE_TASAS_AJU_CUMPLMNT_RO` y `VW_TASAS_AJUSTE_CUMPLIMIENTO_RO` sugiere tabla propia de LI, sin dato de si distingue producto o tiene Línea/Destino |

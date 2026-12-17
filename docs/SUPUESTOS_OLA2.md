@@ -1,0 +1,24 @@
+# Supuestos y preguntas abiertas - Ola 2 (SF-216, rama `feature/SF-216-171226-ola2`)
+
+Fuente: Kora, nodo `par_metros_pricing_personas_historias_de`, slot `supuestos_triage_sf216` y la sección «Supuestos aplicados
+(triage SF-216)» de cada `hu_viv_0xx`. **Todos están pendientes de validar con el negocio (Wilson Moreno)**; se construyó con
+ellos y cada uno queda trazado en el código (`backend/mpp_opex/specs.py`, comentarios `S0xx`) y aquí. Si el negocio rechaza uno,
+se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`).
+
+## Supuestos comunes a toda la Ola 2
+| ID | Supuesto | Dónde está |
+| --- | --- | --- |
+| S0 | Mensaje de duplicado: `El registro que intenta cargar ya existe para la llave <valores de la llave separados por " - ">` | constante `DUP_MESSAGE` (`domain.py`); SQL generado |
+| Ola 2-A | Cada cargue exitoso **reemplaza todo** el parámetro de Vivienda; duplicados validados **solo dentro del archivo** | `replace_all` (adaptadores), `SP_MERGE_*` |
+| Ola 2-B | Porcentajes como **decimal (fracción) con 4 decimales**: `0.125` = 12,5 %. Se acepta la celda numérica `0.125` (así guarda Excel un 12,5 %), el texto `0.125` y el texto `12.5%`. Un número sin `%` fuera del rango se **rechaza** (no se reinterpreta como puntos). Decimales sobrantes: se **rechazan** (única excepción, VIV_019: se **redondean** porque su HU dice «redondeo a 4 decimales») | `parse_pct` (`domain.py`), `PCT_MAX_DECIMALS` |
+| Ola 2-C | VIV_021 (Cumplimiento_RO, va con la RO) y VIV_022 (Ajuste_Cumplimiento_RO) son **parámetros distintos** | specs distintos |
+| Ola 2-D (decisión de diseño) | Igual que el piloto VIV_018: **cada HU es un tipo de parámetro nuevo** con su tabla, vista y SP, porque sus columnas difieren de las de Libre Inversión. Pendiente de confirmar por las personas (ver `PUNTO_TECNICO_OLA2.md`) | un `ParamSpec` por HU |
+| Ola 2-E | Nombres de columna del Excel **tal cual la HU** (guion bajo, «Línea» con tilde; comparación sensible a mayúsculas, tras recortar espacios y normalizar Unicode); celda vacía = valor ausente; catálogos sin distinguir mayúsculas, se guarda la escritura del catálogo | `config.valid_columns`, `validate_file` |
+| Ola 2-F | Booleano (Subrogación): se acepta `Sí`, `Si`, `No` (sin distinguir mayúsculas ni tildes) y los booleanos de Excel; se muestra `Sí`/`No` | `parse_bool` |
+| Heredados del piloto | Texto de filtros «contiene» sin distinguir mayúsculas; numéricos y Sí/No por igualdad; hora en UTC (`AAAA-MM-DDThh:mm:ssZ`); usuario por cabecera `X-Usuario`; auditoría propia (estructura propuesta); sin Blob para archivos grandes; sin validar solapamiento de rangos | ver `CAMBIOS_POR_CAPA.md` (D9 a D18) |
+
+## Preguntas abiertas (no se inventó respuesta: se construyó con la opción configurable y se dejó trazada)
+| ID | Pregunta | HU | Cómo quedó |
+|---|---|---|---|
+| Q-O2-1 | Los porcentajes ¿se guardan y cargan como fracción (0.125) o como puntos (12.5) como el piloto VIV_018 (`OPEX_EA` de 0 a 100)? El supuesto de la petición («decimal con 4 decimales») y S016-3 / S015-2 («decimal de 0 a 1») se aplicaron como **fracción**; el piloto se dejó **tal cual** (puntos) | todas | `kind='pct'` frente a `'pct_points'` en `specs.py` |
+| Q-O2-2 | Encabezado «Cluster» (sin tilde, VIV_022) frente a «Clúster» (con tilde, VIV_021): se usó el de cada HU tal cual. ¿Deben ser iguales? | 022, 021 | `CONFIG_JSON_<TIPO>` permite cambiarlo sin código |

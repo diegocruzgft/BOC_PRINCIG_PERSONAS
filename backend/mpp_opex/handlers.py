@@ -9,6 +9,7 @@ from email import policy
 from . import config
 from .query_use_cases import InvalidRequest
 from .registry import AUDIT_USE_CASES, GET_USE_CASES, LOAD_USE_CASES
+from .specs import SPECS
 
 
 def _param_type(query):
@@ -30,6 +31,13 @@ def get_audit(repo, query):
         return 200, AUDIT_USE_CASES[_param_type(query)](repo).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
+
+
+def get_meta():
+    """Solo sandbox (GET /sandbox/meta): describe cada tipo de parametro para que la pantalla genere grilla y filtros."""
+    return 200, [{"paramType": s.param_type, "hu": s.hu, "titulo": s.title, "editable": list(s.editable),
+                  "columnas": [{"campo": c.field, "titulo": c.title, "tipo": c.kind, "filtro": c.filter, "llave": c.key}
+                               for c in s.columns]} for s in SPECS.values()]
 
 
 def parse_upload(content_type, body):

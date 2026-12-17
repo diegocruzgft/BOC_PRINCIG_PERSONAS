@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.join(ROOT, "backend"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from mpp_opex.adapters.in_memory import InMemoryOpexViviendaRepository  # noqa: E402
-from mpp_opex.load_opex_vivienda_use_case import LoadOpexViviendaUseCase  # noqa: E402
+from mpp_opex.load_param_use_case import LoadParamUseCase  # noqa: E402
+from mpp_opex.specs import SPECS  # noqa: E402
 from xlsx_writer import build_xlsx  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
@@ -28,13 +29,13 @@ def fixture(name):
         return fh.read()
 
 
-def load(repo, data, user="ana.ficticia", name="t.xlsx"):
-    return LoadOpexViviendaUseCase(repo).execute(data, name, user)
+def load(repo, data, user="ana.ficticia", name="t.xlsx", param_type="opex_vivienda"):
+    return LoadParamUseCase(repo, SPECS[param_type]).execute(data, name, user)
 
 
 def codes(result):
     return [e["codigo"] for e in result.errors]
 
 
-def snapshot(repo):
-    return repo.query({}, 1, 10000)[0]
+def snapshot(repo, param_type="opex_vivienda"):
+    return repo.query({}, 1, 10000, param_type=param_type)[0]

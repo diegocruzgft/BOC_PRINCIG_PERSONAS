@@ -1,0 +1,31 @@
+# Guía de pruebas manuales - Ola 2 (sandbox)
+
+Prerrequisito: `python3 backend/local_runner.py` y abrir `http://127.0.0.1:8077`; elegir el parámetro en la lista desplegable (o abrir
+`http://127.0.0.1:8077/?paramType=<tipo>`). Los Excel están en `tests/fixtures/<tipo>_*.xlsx` (datos ficticios). Catálogos ficticios:
+segmentos `SEG_FICTICIO_A/B/C`, líneas `LINEA_FICTICIA_1/2`, destinos `DESTINO_FICTICIO_1/2`, tipos de tasa `TASA_FICTICIA_FIJA/VARIABLE`,
+clústeres `CLUSTER_FICTICIO_A/B`, rangos `RANGO_FICTICIO_1/2`, estados de garantía `Nuevo/Usada`, productos `VIVIENDA`, `PRODUCTO_FICTICIO_A/B`
+(plazos 60/120/180/240 para VIVIENDA). Entre casos use «Reiniciar sandbox». Cada parámetro tiene el mismo juego de 6 Excel:
+`_valido`, `_duplicados`, `_columna_faltante`, `_columna_adicional`, `_fuera_de_rango`, `_columna_duplicada`.
+
+**Casos comunes** (aplican a cada HU; los datos esperados por HU están en su sección): 1) cargar `_valido`: «Cargue exitoso» y grilla con
+usuario y fecha/hora UTC; 2) recorrer las páginas: 10 filas por página y orden de la HU; 3) filtros; 4) `_duplicados`: rechazado con
+`El registro que intenta cargar ya existe para la llave <valores separados por " - ">` y la grilla no cambia; 5) `_columna_faltante`:
+rechazado «Falta la columna obligatoria»; 6) `_columna_adicional`: exitoso (5 registros), la columna `Comentario` se ignora y reemplaza
+lo anterior; 7) `_fuera_de_rango`: rechazado con 3 errores (filas 2, 3 y 4); la fila 5 (`12.5%`) es válida; 8) `_columna_duplicada`: rechazado;
+9) segundo cargue exitoso: la grilla se reemplaza por completo; 10) solo Excel: no hay botones de editar ni borrar y
+`curl -X DELETE http://127.0.0.1:8077/api/get-params` responde 501; 11) auditoría:
+`curl "http://127.0.0.1:8077/api/get-audit?paramType=<tipo>"`.
+
+## VIV_022 Cumplimiento RO (`cumplimiento_ro_vivienda`)
+| Caso | Esperado |
+| --- | --- |
+| `_valido` | 36 registros en 4 páginas (10, 10, 10, 6); primera fila `SEG_FICTICIO_A / LINEA_FICTICIA_1 / DESTINO_FICTICIO_1 / TASA_FICTICIA_FIJA / CLUSTER_FICTICIO_B / RANGO_FICTICIO_1`, ajuste `0.05` |
+| Filtros | segmento `seg_ficticio_b` = 11; línea `LINEA_FICTICIA_2` = 15; destino `destino_ficticio_1` = 16; tipo tasa `variable` = 16; clúster `cluster_ficticio_a` = 14; rango `rango_ficticio_2` = 21; segmento A + tipo tasa `FIJA` + clúster B = 4 |
+| `_duplicados` | `... ya existe para la llave SEG_FICTICIO_B - LINEA_FICTICIA_1 - DESTINO_FICTICIO_1 - TASA_FICTICIA_VARIABLE - CLUSTER_FICTICIO_B - RANGO_FICTICIO_2` (fila 8) |
+| `_fuera_de_rango` | rechazado con 3 errores: fila 2 ajuste `5`, fila 3 ajuste `-5`, fila 4 `abc`; la fila 5 (`12.5%`) es válida |
+| Valores | `-1`, `1`, `0`, `-0.0001`, `"-100%"`, `"12.5%"` válidos; `1.0001`, `"101%"`, `0.12345` (5 decimales) rechazados |
+
+## Pruebas que requieren al banco (no se pueden hacer aquí)
+Ejecutar `db/sql/*.sql` en SQL Server y probar los `SP_MERGE_*`; correr `function_app.py` con Azure Functions Core Tools
+(`SANDBOX_REPOSITORY=sql`); compilar los snippets Angular en el módulo real; autenticación/roles reales; catálogos reales (TO_094, VIV_002/003/005/006/012,
+TO_096/098/099); archivos de más de 20.000 filas (Blob); volúmenes; validación del negocio de los supuestos (ver `SUPUESTOS_OLA2.md`).

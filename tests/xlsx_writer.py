@@ -1,5 +1,5 @@
 """Generador minimo de .xlsx (zipfile + texto) para fixtures y pruebas. Solo libreria estandar.
-filas: lista de listas; str -> texto (sharedStrings), int/float -> numero, None -> celda vacia."""
+filas: lista de listas; str -> texto (sharedStrings), bool -> booleano, int/float -> numero, None -> celda vacia."""
 import io
 import zipfile
 from xml.sax.saxutils import escape
@@ -36,7 +36,9 @@ def build_xlsx(rows):
         for c, v in enumerate(row):
             if v is None:
                 continue
-            if isinstance(v, str):
+            if isinstance(v, bool):
+                cells.append('<c r="%s" t="b"><v>%d</v></c>' % (_ref(c, r), 1 if v else 0))
+            elif isinstance(v, str):
                 if v not in index:
                     index[v] = len(strings)
                     strings.append(v)

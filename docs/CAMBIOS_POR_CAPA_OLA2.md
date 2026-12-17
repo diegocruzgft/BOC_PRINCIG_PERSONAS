@@ -1,0 +1,28 @@
+# Cambios por capa de la Ola 2 y su validación (sandbox, SF-216)
+
+Estado de cada afirmación: **VERIFICADO** = ejecutado aquí; **ESCRITO, NO EJECUTADO** = revisado a mano, sin entorno para correrlo.
+El código real del banco **no está en el repositorio**: se construyó sobre el sandbox del piloto VIV_018 y por cada HU se indica qué
+cambio se aplicaría en cada archivo real (nombres tomados de Kora: `molde_parametro_pricing`, `pricing_personas_backend_mpp_func_app`).
+
+## Motor genérico (se introduce en el commit de VIV_022; lo usan las 6 HU y el piloto)
+| Capa | Cambio en el sandbox | Equivalente real | Validación |
+| --- | --- | --- | --- |
+| Backend | `specs.py` (un `ParamSpec` por parámetro: columnas, llave, orden, filtros, objetos SQL); `domain.validate_file` genérico (catálogo, entero con rango, porcentaje fracción 4 decimales, Sí/No, duplicado S0); `LoadParamUseCase`; `GetParamsUseCase`; `registry.py` | `application/registry/param_types_registry.py` (+ un `load_*_use_case.py` por tipo y su `CONFIG_JSON_*`) | **VERIFICADO** (pruebas `unittest`) |
+| Repositorio | Puerto `ParamRepository`; adaptador en memoria (datos y auditoría por tipo) y adaptador SQL (pyodbc) armado desde el spec | `infrastructure/` (repositorios genéricos «tabla única» y SP) | En memoria **VERIFICADO**; SQL **ESCRITO, NO EJECUTADO** |
+| SQL | `tools/generar_sql.py` genera tablas de apoyo (`10_tablas_apoyo_ola2.sql`), y por HU `TBL_`, `VW_`, auditoría, `SP_MERGE_`, `SP_AUDITAR_RECHAZO_` (`2x_viv_0xx.sql`) y `98_reiniciar_ola2.sql` | `ADMMPP.TBL_*`, `ADMMPP.VW_*`, `ADMMPP_PR.SP_MERGE_*` | **ESCRITO, NO EJECUTADO** (sin SQL Server) |
+| Front | `tools/generar_snippet_front.py` genera el snippet `ParameterDefinition` de cada HU; la pantalla `front/sandbox` ahora es genérica (lee `GET /sandbox/meta`) | `parameter-definitions.config.ts` | Snippets **NO COMPILADOS**; JS con `node --check`; flujo HTTP verificado; **no se abrió en navegador** |
+| Pruebas | `tests/param_suite.py` (suite común) + un archivo `test_viv_0xx_*.py` por HU; `generate_fixtures.py` genera 6 Excel ficticios por HU | — | **VERIFICADO** |
+
+Para cambiar un supuesto (columna, rango, orden, nombre de objeto): editar el spec en `specs.py`, luego
+`python3 tools/generar_sql.py && python3 tools/generar_snippet_front.py && python3 tests/fixtures/generate_fixtures.py`.
+
+## VIV_022 Cumplimiento RO Vivienda (`cumplimiento_ro_vivienda`)
+| Capa | Archivo real y cambio | Sandbox | Validación |
+| --- | --- | --- | --- |
+| Front | `parameter-definitions.config.ts`: añadir la entrada `CUMPLIMIENTO_RO_VIVIENDA_DEFINITION` (`viewType 'table'`, `products [VIVIENDA]`, `supportsFileUpload`, `readOnly`, `excelColumns`, `sortFields`, `catalogs`) | `front/parameter-definitions.cumplimiento-ro-vivienda.snippet.ts` | No compilado |
+| Backend | variable `CONFIG_JSON_CUMPLIMIENTO_RO_VIVIENDA` con `VALID_COLUMNS` (7); registrar el tipo en `param_types_registry.py` con su `load_*_use_case.py` (molde `actp`); entrada en `VIEWS_BY_PARAM_TYPE` | spec `CUMPLIMIENTO_RO` en `specs.py` | Verificado en memoria |
+| SQL | `TBL_CUMPLIMIENTO_RO_VIVIENDA` (llave de 6 campos, CHECK -1..1), `VW_CUMPLIMIENTO_RO_VIVIENDA`, `SP_MERGE_CUMPLIMIENTO_RO_VIVIENDA` (reemplazo total). **No se reutilizan** `SP_MERGE_TASAS_AJU_CUMPLMNT_RO` / `VW_TASAS_AJUSTE_CUMPLIMIENTO_RO` (de LI) por la decisión de diseño; si el banco decide extender el existente, el cambio es añadir Línea y Destino (y producto) a esa tabla | `db/sql/21_viv_022.sql` | No ejecutado |
+
+Reglas de la HU y dónde se cubren: CA1 último cargue (`get_last_load`); CA2 llave de 6 campos y mensaje S0 (`validate_file`, SP);
+CA3 10 por página; CA4 orden alfabético por los 6 campos y filtros por los mismos campos; CA5 reemplazo total solo si todo valida
+(`replace_all` atómico); CA6 valida estructura e ignora columnas adicionales; rango -100 % a 100 % con 4 decimales (acepta negativos y cero).

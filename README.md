@@ -13,7 +13,8 @@
 | `backend/local_runner.py` | Mismos 3 endpoints con `http.server` + sirve la pantalla del sandbox | Sí |
 | `front/*.snippet.ts` | Entrada Angular real (**no compilada**) | No |
 | `front/sandbox/` | Pantalla HTML+JS del sandbox (**no es el módulo real**) | Sintaxis JS verificada; flujo por HTTP verificado |
-| `tests/` | 34 pruebas `unittest`, generador y 6 Excel de prueba | Sí |
+| `tests/` | Pruebas `unittest` (piloto + Ola 2), generador y Excel de prueba | Sí |
+| `tools/` | Generadores de SQL y de snippets Angular desde `specs.py` | Sí (salida revisada a mano) |
 | `docs/` | Guía de pruebas manuales, cambios por capa, punto técnico | - |
 
 ## Usar el sandbox (solo Python 3 estándar; no instala nada)
@@ -28,3 +29,14 @@ Reiniciar: botón «Reiniciar sandbox» (o `curl -X POST http://127.0.0.1:8077/s
 (`set -a; source .env; set +a`). Con `SANDBOX_REPOSITORY=sql` el runner usa el adaptador SQL (**no probado**).
 
 Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUNTO_TECNICO_OPEX_VIVIENDA.md`.
+
+## Ola 2 (SF-216, rama `feature/SF-216-171226-ola2`): parámetros de Vivienda por cargue Excel
+Se construyen sobre el sandbox del piloto con un motor genérico guiado por `backend/mpp_opex/specs.py` (un `ParamSpec` por parámetro).
+Cada parámetro tiene su propio tipo, tabla, vista y SP (misma decisión de diseño del piloto, pendiente de confirmar). Supuestos y
+preguntas abiertas: `docs/SUPUESTOS_OLA2.md`; cambios por capa y por archivo real: `docs/CAMBIOS_POR_CAPA_OLA2.md`; guía manual:
+`docs/GUIA_PRUEBAS_MANUALES_OLA2.md`; comparación con Libre Inversión: `docs/PUNTO_TECNICO_OLA2.md`.
+Regenerar tras cambiar un spec: `python3 tools/generar_sql.py && python3 tools/generar_snippet_front.py && python3 tests/fixtures/generate_fixtures.py`.
+
+| HU | `paramType` | Excel ficticios (`tests/fixtures/`) | Pruebas |
+| --- | --- | --- | --- |
+| VIV_022 Cumplimiento RO | `cumplimiento_ro_vivienda` | `cumplimiento_ro_vivienda_*.xlsx` | `tests/test_viv_022_cumplimiento_ro.py` |

@@ -1,12 +1,16 @@
 """Genera los 6 Excel de prueba (datos FICTICIOS, deterministas). Uso: python3 tests/fixtures/generate_fixtures.py
 Los 5 de la peticion + el 6 (columna duplicada) que anade la fabrica porque la HU exige esa validacion."""
+import itertools
 import os
 import random
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "backend"))
 from xlsx_writer import build_xlsx  # noqa: E402
+from mpp_opex import config  # noqa: E402
+from mpp_opex.specs import SPECS  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
 
@@ -35,8 +39,66 @@ def files():
     }
 
 
+# ---------------------------------------------------------------- Ola 2 (SF-216): un juego de 6 Excel por parametro ----
+# Valores de las columnas llave de cada parametro (datos FICTICIOS que existen en los catalogos del sandbox). El conjunto
+# valido es una muestra determinista (semilla fija) del producto cartesiano, hasta MAX_ROWS filas, en orden mezclado.
+MAX_ROWS = 36
+SEGS = ["SEG_FICTICIO_A", "SEG_FICTICIO_B", "SEG_FICTICIO_C"]
+LINS = ["LINEA_FICTICIA_1", "LINEA_FICTICIA_2"]
+FX = {
+    "cumplimiento_ro_vivienda": dict(seed=22, keys=dict(
+        segmento=SEGS, linea=LINS, destino=["DESTINO_FICTICIO_1", "DESTINO_FICTICIO_2"],
+        tipo_tasa=["TASA_FICTICIA_FIJA", "TASA_FICTICIA_VARIABLE"], cluster=["CLUSTER_FICTICIO_A", "CLUSTER_FICTICIO_B"],
+        rango_cluster=["RANGO_FICTICIO_1", "RANGO_FICTICIO_2"])),
+}
+
+
+def ola2_rows(pt):
+    spec, fx = SPECS[pt], FX[pt]
+    combos = list(itertools.product(*[fx["keys"][f] for f in spec.key_fields]))
+    rnd = random.Random(fx["seed"])
+    if len(combos) > MAX_ROWS:
+        combos = rnd.sample(combos, MAX_ROWS)
+    rnd.shuffle(combos)
+    rows = []
+    for i, combo in enumerate(combos):
+        rec = dict(zip(spec.key_fields, combo))
+        rec.update(fx.get("values", lambda i, spec: {f: round((i % 40 - 20) * 0.005, 4) for f in spec.value_fields})(i, spec))
+        rows.append([rec[c.field] for c in spec.columns])
+    return rows
+
+
+def ola2_files(pt):
+    spec = SPECS[pt]
+    cols, v = config.valid_columns(spec), ola2_rows(pt)
+    vi = next(i for i, c in enumerate(spec.columns) if not c.key)            # primera columna de valor
+    ii = next((i for i, c in enumerate(spec.columns) if c.kind == "int"), None)
+
+    def put(row, i, val):
+        r = row[:]
+        r[i] = val
+        return r
+    dup = [r[:] for r in v[:6]] + [put(v[0], vi, 0.01)]   # llave repetida de la primera fila (fila 8)
+    bad = [put(v[0], vi, 5), put(v[1], ii if ii is not None else vi, -5), put(v[2], vi, "abc"), put(v[3], vi, "12.5%")]
+    return {
+        "%s_valido.xlsx" % pt: [cols] + v,
+        "%s_duplicados.xlsx" % pt: [cols] + dup,
+        "%s_columna_faltante.xlsx" % pt: [cols[:-1]] + [r[:-1] for r in v[:5]],
+        "%s_columna_adicional.xlsx" % pt: [cols + ["Comentario"]] + [r + ["texto ignorado"] for r in v[:5]],
+        "%s_fuera_de_rango.xlsx" % pt: [cols] + bad,
+        "%s_columna_duplicada.xlsx" % pt: [cols + [cols[-1]]] + [r + [1] for r in v[:5]],
+    }
+
+
+def all_files():
+    out = dict(files())
+    for pt in FX:
+        out.update(ola2_files(pt))
+    return out
+
+
 if __name__ == "__main__":
-    for name, rows in files().items():
+    for name, rows in all_files().items():
         with open(os.path.join(HERE, name), "wb") as fh:
             fh.write(build_xlsx(rows))
         print("generado", name, len(rows) - 1, "filas de datos")

@@ -1,7 +1,7 @@
 """Runner local (http.server, solo libreria estandar) que expone los mismos 3 endpoints sobre los mismos casos de uso,
 para usar el sandbox sin Azure Functions Core Tools. Sirve tambien la pantalla front/sandbox.
 Uso: python3 backend/local_runner.py   (puerto RUNNER_PORT, 8077 por defecto; solo 127.0.0.1)
-Extra solo del sandbox: POST /sandbox/reset borra datos y auditoria (solo con repositorio en memoria)."""
+Extra solo del sandbox: GET /sandbox/meta (descripcion de los parametros), POST /sandbox/reset borra datos y auditoria (solo con repositorio en memoria)."""
 import json
 import mimetypes
 import os
@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mpp_opex import config  # noqa: E402
-from mpp_opex.handlers import get_audit, get_params, load_params  # noqa: E402
+from mpp_opex.handlers import get_audit, get_meta, get_params, load_params  # noqa: E402
 from mpp_opex.registry import build_repository  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox")
@@ -34,6 +34,8 @@ def make_handler(repo):
                 return self._send(*get_params(repo, q))
             if u.path == "/api/get-audit":
                 return self._send(*get_audit(repo, q))
+            if u.path == "/sandbox/meta":
+                return self._send(*get_meta())
             name = "index.html" if u.path == "/" else os.path.basename(u.path)
             path = os.path.join(STATIC, name)
             if os.path.isfile(path):
@@ -66,7 +68,7 @@ def serve(repo=None, port=None):
 
 if __name__ == "__main__":
     srv = serve()
-    print("Sandbox OPEX Vivienda en http://127.0.0.1:%d  (Ctrl+C para detener)" % srv.server_address[1])
+    print("Sandbox de parametros Pricing Personas Vivienda en http://127.0.0.1:%d  (Ctrl+C para detener)" % srv.server_address[1])
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
