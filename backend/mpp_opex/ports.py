@@ -22,9 +22,9 @@ class OpexViviendaRepository(ABC):
         """Registra un cargue rechazado en la auditoria (no toca los datos)."""
 
     @abstractmethod
-    def query(self, filters, page, page_size):
-        """filters: dict de los 4 campos de la llave (None = sin filtro). Orden ascendente de la HU.
-        -> (lista de dict, total)."""
+    def query(self, filters, req):
+        """filters: dict de los 4 campos de la llave (None = sin filtro). req: paging.PageRequest (page, size, sort,
+        direction); el filtro, el orden y la pagina se resuelven en la base (MPP_002). -> (lista de dict, total)."""
 
     @abstractmethod
     def get_last_load(self):

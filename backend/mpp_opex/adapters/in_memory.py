@@ -3,6 +3,7 @@ db/sql/01_tablas_apoyo.sql). El reemplazo es atomico: se arma la lista nueva y s
 import threading
 from datetime import datetime, timezone
 
+from .. import paging
 from ..domain import Catalogs
 from ..ports import OpexViviendaRepository, RepositoryError
 
@@ -55,11 +56,13 @@ class InMemoryOpexViviendaRepository(OpexViviendaRepository):
                                 "nombre_archivo": file_name, "registros_nuevos": None,
                                 "registros_anteriores": None, "detalle": (detail or "")[:2000]})
 
-    @staticmethod
-    def _sort_key(r):
-        return (r["segmento"].casefold(), r["linea"].casefold(), r["rango_plazo_inferior"], r["rango_monto_inferior"])
+    KEYS = {"segmento": lambda r: r["segmento"].casefold(), "linea": lambda r: r["linea"].casefold(),
+            "rango_plazo_inferior": lambda r: r["rango_plazo_inferior"],
+            "rango_monto_inferior": lambda r: r["rango_monto_inferior"], "opex_ea": lambda r: r["opex_ea"]}
+    DEFAULT_ORDER = ("segmento", "linea", "rango_plazo_inferior", "rango_monto_inferior")
 
-    def query(self, filters, page, page_size):
+    def query(self, filters, req=None):
+        req = req or paging.PageRequest(1, 10000, "segmento", "asc")
         with self._lock:
             rows = list(self._data)
         for f in ("segmento", "linea"):
@@ -68,9 +71,8 @@ class InMemoryOpexViviendaRepository(OpexViviendaRepository):
         for f in ("rango_plazo_inferior", "rango_monto_inferior"):
             if filters.get(f) is not None:
                 rows = [r for r in rows if r[f] == filters[f]]
-        rows.sort(key=self._sort_key)
-        start = (page - 1) * page_size
-        return [dict(r) for r in rows[start:start + page_size]], len(rows)
+        items, total = paging.paginate_in_memory(rows, req, self.KEYS, self.DEFAULT_ORDER)
+        return [dict(r) for r in items], total
 
     def get_last_load(self):
         with self._lock:

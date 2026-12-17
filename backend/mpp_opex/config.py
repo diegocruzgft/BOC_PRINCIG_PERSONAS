@@ -4,7 +4,14 @@ import json
 import os
 
 PARAM_TYPE = "opex_vivienda"
-PAGE_SIZE = 10  # HU CA3 (fijo)
+
+# --- MPP_002 (grilla del lado del servidor). Supuestos S002-1..S002-3: pendientes de validar con el negocio. ---
+PAGE_SIZES = (10, 30, 50)       # MPP_002 criterio 1: paginacion de 10, 30 y 50 registros
+DEFAULT_PAGE_SIZE = 10          # S002-1: tamano por defecto
+PAGE_SIZE = DEFAULT_PAGE_SIZE   # alias del piloto VIV_018 (auditoria y pruebas previas)
+FILTER_DEBOUNCE_MS = 300        # S002-2: espera sin teclear antes de consultar (la aplica el front)
+FILTER_MIN_CHARS = 2            # S002-2: minimo de caracteres para filtrar mientras se escribe (la aplica el front)
+TARGET_SECONDS_PER_PAGE = 3     # S002-3: objetivo de rendimiento (< 3 s por pagina); solo medible con el banco
 
 _DEFAULT_CONFIG = {
     # NO_DEFINIDO D13: nombres exactos de columna; se toman tal cual la HU (guion bajo; "Línea" con tilde).
@@ -42,3 +49,9 @@ def opex_max_decimals():
 
 def max_errors():
     return int(env("MAX_ERRORS_REPORTED", "100"))
+
+
+def enforce_min_chars_server():
+    """Interruptor unico de la validacion de FILTER_MIN_CHARS tambien en el servidor (por defecto apagado: S002-2 habla
+    del comportamiento al escribir, es decir del front; el servidor acepta cualquier longitud). 1/true para encender."""
+    return env("ENFORCE_FILTER_MIN_CHARS_SERVER", "0").lower() in ("1", "true", "yes")

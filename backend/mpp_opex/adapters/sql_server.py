@@ -8,12 +8,14 @@ try:  # import protegido: el sandbox funciona sin pyodbc
 except ImportError:  # pragma: no cover
     pyodbc = None
 
-from .. import config
+from .. import config, paging
 from ..domain import Catalogs
 from ..ports import OpexViviendaRepository, RepositoryError
 
 COLS = "SEGMENTO, LINEA, RANGO_PLAZO_INFERIOR, RANGO_MONTO_INFERIOR, OPEX_EA, FECHA_CARGUE, USUARIO_CARGUE"
-ORDER = "ORDER BY SEGMENTO ASC, LINEA ASC, RANGO_PLAZO_INFERIOR ASC, RANGO_MONTO_INFERIOR ASC"
+SORT_COLUMNS = {"segmento": "SEGMENTO", "linea": "LINEA", "rango_plazo_inferior": "RANGO_PLAZO_INFERIOR",
+                "rango_monto_inferior": "RANGO_MONTO_INFERIOR", "opex_ea": "OPEX_EA"}  # lista blanca MPP_002
+DEFAULT_ORDER = ("segmento", "linea", "rango_plazo_inferior", "rango_monto_inferior")
 
 
 def _like(text):
@@ -66,7 +68,7 @@ class SqlServerOpexViviendaRepository(OpexViviendaRepository):
             cn.cursor().execute("EXEC ADMMPP_PR.SP_AUDITAR_RECHAZO_OPEX_VIVIENDA @USUARIO=?, @NOMBRE_ARCHIVO=?, @DETALLE=?",
                                 (user, file_name, detail))
 
-    def query(self, filters, page, page_size):
+    def query(self, filters, req):
         view = config.VIEWS_BY_PARAM_TYPE[config.PARAM_TYPE]
         where, params = [], []
         for f, col in (("segmento", "SEGMENTO"), ("linea", "LINEA")):
@@ -79,8 +81,9 @@ class SqlServerOpexViviendaRepository(OpexViviendaRepository):
                 params.append(filters[f])
         w = (" WHERE " + " AND ".join(where)) if where else ""
         total = self._all("SELECT COUNT(*) FROM %s%s" % (view, w), params)[0][0]
-        rows = self._all("SELECT %s FROM %s%s %s OFFSET ? ROWS FETCH NEXT ? ROWS ONLY" % (COLS, view, w, ORDER),
-                         params + [(page - 1) * page_size, page_size])
+        order = paging.sql_order_by(req, SORT_COLUMNS, DEFAULT_ORDER)  # MPP_002: orden y pagina en SQL
+        rows = self._all("SELECT %s FROM %s%s %s OFFSET ? ROWS FETCH NEXT ? ROWS ONLY" % (COLS, view, w, order),
+                         params + [(req.page - 1) * req.size, req.size])
         return [{"segmento": r[0], "linea": r[1], "rango_plazo_inferior": r[2], "rango_monto_inferior": r[3],
                  "opex_ea": r[4], "fecha_cargue": _iso(r[5]), "usuario_cargue": r[6]} for r in rows], total
 

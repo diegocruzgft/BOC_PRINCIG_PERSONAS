@@ -32,7 +32,7 @@ class QueryEndpointsTest(unittest.TestCase):
     def test_orden_numerico_no_alfabetico(self):
         repo = InMemoryOpexViviendaRepository(plazos={"VIVIENDA": [60, 120]})
         s.load(repo, s.xlsx([s.row(plazo=120, monto=9), s.row(plazo=60, monto=100), s.row(plazo=60, monto=20)]))
-        got = [(i["rango_plazo_inferior"], i["rango_monto_inferior"]) for i in repo.query({}, 1, 10)[0]]
+        got = [(i["rango_plazo_inferior"], i["rango_monto_inferior"]) for i in repo.query({})[0]]
         self.assertEqual(got, [(60, 20), (60, 100), (120, 9)])
 
     def test_filtros_por_los_4_campos(self):

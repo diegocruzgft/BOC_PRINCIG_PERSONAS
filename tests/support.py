@@ -37,4 +37,4 @@ def codes(result):
 
 
 def snapshot(repo):
-    return repo.query({}, 1, 10000)[0]
+    return repo.query({})[0]
