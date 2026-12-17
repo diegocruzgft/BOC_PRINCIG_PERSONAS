@@ -20,6 +20,16 @@ PARAMS = {
         "catalogs": {"segmento_especial": "special_segments_admin", "segmento": "segments_catalog",
                      "destino": "destinations_catalog"},
     },
+    # TO_116 - S116-2: columnas y ORDEN de CONFIG_JSON_COMMERCIAL_PLANT (no se cambia el orden de columnas)
+    "commercial_plant": {
+        "name": "Planta comercial personas",
+        "view": "ADMMPP.VW_PLANTA_COMERCIAL",  # sandbox; real: SP_GET_PLANTA_COMERCIAL
+        "valid_columns": ["CÓDIGO DEL COMERCIAL", "USUARIO COMERCIAL ORIGINADOR", "ZONA COMERCIAL"],
+        "fields": ["codigo", "usuario_comercial_originador", "zona_comercial"],
+        "sort_fields": ["zona_comercial"],  # criterio 2: Zona comercial ascendente (estable: empates en orden de cargue)
+        "filter_fields": [],               # la HU no pide filtros
+        "catalogs": {},
+    },
 }
 
 

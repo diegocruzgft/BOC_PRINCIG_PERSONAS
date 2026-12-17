@@ -38,3 +38,9 @@ def codes(result):
 
 def snapshot(repo, param_type):
     return repo.query(param_type, {}, 1, 10000)[0]
+
+PC_COLS = ["CÓDIGO DEL COMERCIAL", "USUARIO COMERCIAL ORIGINADOR", "ZONA COMERCIAL"]
+
+
+def pc_row(codigo="COM001", usuario="usuario.ficticio1", zona="ZONA_NORTE"):
+    return [codigo, usuario, zona]

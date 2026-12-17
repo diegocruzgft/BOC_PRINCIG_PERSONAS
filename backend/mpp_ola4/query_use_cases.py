@@ -41,3 +41,7 @@ class GetParamsUseCase:
 
 class GetSpecialSegmentsUseCase(GetParamsUseCase):
     param_type = "special_segments"
+
+
+class GetCommercialPlantUseCase(GetParamsUseCase):
+    param_type = "commercial_plant"

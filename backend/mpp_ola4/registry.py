@@ -1,10 +1,11 @@
 """Registro de tipos de parametro de la Ola 4 y fabrica del repositorio."""
 from . import config
-from .query_use_cases import GetSpecialSegmentsUseCase
+from .commercial_plant import LoadCommercialPlantUseCase
+from .query_use_cases import GetCommercialPlantUseCase, GetSpecialSegmentsUseCase
 from .special_segments import LoadSpecialSegmentsUseCase
 
-LOAD_USE_CASES = {"special_segments": LoadSpecialSegmentsUseCase}
-GET_USE_CASES = {"special_segments": GetSpecialSegmentsUseCase}
+LOAD_USE_CASES = {"special_segments": LoadSpecialSegmentsUseCase, "commercial_plant": LoadCommercialPlantUseCase}
+GET_USE_CASES = {"special_segments": GetSpecialSegmentsUseCase, "commercial_plant": GetCommercialPlantUseCase}
 
 
 def build_repository():

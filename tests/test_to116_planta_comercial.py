@@ -1,0 +1,126 @@
+"""HU TO_116 Planta comercial. Supuestos S116-1..3 (ver docs/ola4)."""
+import os
+import unittest
+from unittest import mock
+
+import support_ola4 as s
+from mpp_ola4.adapters.in_memory import InMemoryOla4Repository
+from mpp_ola4.query_use_cases import GetCommercialPlantUseCase
+
+PT = "commercial_plant"
+MSG = "El registro que intenta cargar ya existe para la llave "
+
+
+class LoadTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = InMemoryOla4Repository()
+
+    def load(self, rows, **kw):
+        return s.load(self.repo, PT, s.xlsx(rows, s.PC_COLS), **kw)
+
+    def test_carga_valida(self):
+        r = self.load([s.pc_row(), s.pc_row("COM002")])
+        self.assertTrue(r.ok, r.errors)
+        self.assertEqual(r.loaded, 2)
+
+    def test_criterio1_duplicado_exacto_rechaza_todo_el_cargue_con_filas(self):
+        self.load([s.pc_row("OLD1")])
+        before = s.snapshot(self.repo, PT)
+        r = self.load([s.pc_row("COM001"), s.pc_row("COM002"), s.pc_row("COM001", "otro")])
+        self.assertFalse(r.ok)
+        self.assertEqual(len(r.errors), 1)
+        e = r.errors[0]
+        self.assertEqual((e["codigo"], e["fila"], e["filas"]), ("LLAVE_DUPLICADA", 4, [2, 4]))
+        self.assertEqual(e["mensaje"], MSG + "COM001")
+        self.assertEqual(s.snapshot(self.repo, PT), before)  # no se cargo ninguna fila, ni siquiera las validas
+        self.assertEqual(self.repo.audit_rows(PT)[-1]["resultado"], "RECHAZADO")
+
+    def test_duplicado_sin_distinguir_mayusculas_ni_espacios(self):
+        for variante in ("com001", " COM001 ", "Com 001", "C O M0 01"):
+            r = self.load([s.pc_row("COM001"), s.pc_row(variante)])
+            self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"], variante)
+            self.assertEqual(r.errors[0]["fila"], 3)
+
+    def test_bandera_apagada_solo_recorta_bordes_y_distingue_mayusculas(self):
+        with mock.patch.dict(os.environ, {"OLA4_S116_DUP_IGNORE_CASE_AND_SPACES": "0"}):
+            self.assertTrue(self.load([s.pc_row("COM001"), s.pc_row("com001"), s.pc_row("COM 001")]).ok)
+            self.assertEqual(s.codes(self.load([s.pc_row("COM001"), s.pc_row(" COM001 ")])), ["LLAVE_DUPLICADA"])
+
+    def test_varios_duplicados_y_triple(self):
+        r = self.load([s.pc_row("A1"), s.pc_row("B1"), s.pc_row("a1"), s.pc_row("b1"), s.pc_row("A 1")])
+        self.assertEqual([(e["fila"], e["filas"]) for e in r.errors], [(4, [2, 4, 6]), (5, [3, 5]), (6, [2, 4, 6])])
+
+    def test_codigo_numerico_de_excel(self):
+        self.assertEqual(s.codes(self.load([s.pc_row(1001), s.pc_row(1001.0)])), ["LLAVE_DUPLICADA"])
+        self.assertTrue(self.load([s.pc_row(1001), s.pc_row(1002)]).ok)
+        self.assertEqual(s.snapshot(self.repo, PT)[0]["codigo"], "1001")
+
+    def test_codigo_vacio_y_campos_obligatorios(self):
+        r = self.load([s.pc_row(None)])
+        self.assertEqual((s.codes(r), r.errors[0]["columna"]), (["VALOR_AUSENTE"], "CÓDIGO DEL COMERCIAL"))
+        r = self.load([s.pc_row(zona=None)])
+        self.assertEqual(s.codes(r), ["VALOR_AUSENTE"])
+        with mock.patch.dict(os.environ, {"OLA4_S116_REQUIRE_ALL_FIELDS": "0"}):
+            self.assertTrue(self.load([s.pc_row(zona=None)]).ok)
+
+    def test_codigo_vacio_no_se_toma_como_duplicado(self):
+        r = self.load([s.pc_row(None), s.pc_row(None, "x")])
+        self.assertEqual(s.codes(r), ["VALOR_AUSENTE"] * 2)
+
+    def test_reemplazo_total_y_columna_faltante(self):
+        self.load([s.pc_row("A"), s.pc_row("B")])
+        r = self.load([s.pc_row("C")])
+        self.assertEqual((r.ok, r.replaced), (True, 2))
+        r = s.load(self.repo, PT, s.xlsx([s.pc_row()[:2]], s.PC_COLS[:2]))
+        self.assertEqual(s.codes(r), ["COLUMNA_FALTANTE"])
+
+    def test_caida_de_repositorio_no_cambia_nada(self):
+        self.load([s.pc_row("A")])
+        self.repo.fail_on_replace = True
+        self.assertEqual(s.codes(self.load([s.pc_row("B")])), ["ERROR_REPOSITORIO"])
+        self.assertEqual([x["codigo"] for x in s.snapshot(self.repo, PT)], ["A"])
+
+
+class GridTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = InMemoryOla4Repository()
+        r = s.load(self.repo, PT, s.fixture("planta_comercial_valida.xlsx"))
+        self.assertTrue(r.ok, r.errors)
+
+    def test_criterio2_orden_por_zona_ascendente_y_columnas_en_orden_actual(self):
+        out = GetCommercialPlantUseCase(self.repo).execute({})
+        zonas = [i["zona_comercial"] for i in out["items"]]
+        self.assertEqual(zonas, sorted(zonas, key=str.casefold))
+        self.assertEqual(zonas[0], "ZONA_CENTRO")
+        self.assertEqual(out["total"], 12)
+        self.assertEqual(list(out["items"][0])[:3], ["codigo", "usuario_comercial_originador", "zona_comercial"])  # orden de columnas intacto
+
+    def test_orden_estable_dentro_de_una_zona_y_sin_distinguir_mayusculas(self):
+        repo = InMemoryOla4Repository()
+        s.load(repo, PT, s.xlsx([s.pc_row("B", zona="zona_b"), s.pc_row("A", zona="ZONA_A"), s.pc_row("C", zona="Zona_B"), s.pc_row("D", zona="ZONA_A")], s.PC_COLS))
+        self.assertEqual([r["codigo"] for r in s.snapshot(repo, PT)], ["A", "D", "B", "C"])
+
+    def test_paginacion_de_10(self):
+        uc = GetCommercialPlantUseCase(self.repo)
+        self.assertEqual([len(uc.execute({"page": p})["items"]) for p in (1, 2)], [10, 2])
+
+
+class FixturesTest(unittest.TestCase):
+    def run_file(self, name):
+        return s.load(InMemoryOla4Repository(), PT, s.fixture(name))
+
+    def test_valida(self):
+        self.assertEqual(self.run_file("planta_comercial_valida.xlsx").loaded, 12)
+
+    def test_duplicados(self):
+        r = self.run_file("planta_comercial_duplicados.xlsx")
+        self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"] * 2)
+        self.assertEqual([e["fila"] for e in r.errors], [4, 7])
+        self.assertTrue(all(e["mensaje"].startswith(MSG) for e in r.errors))
+
+    def test_columna_faltante(self):
+        self.assertEqual(s.codes(self.run_file("planta_comercial_columna_faltante.xlsx")), ["COLUMNA_FALTANTE"])
+
+
+if __name__ == "__main__":
+    unittest.main()

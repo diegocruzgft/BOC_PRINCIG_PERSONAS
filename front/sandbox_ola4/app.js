@@ -37,7 +37,7 @@ function gridSection(cfg) {
     if (r.ok) { estado.textContent = `Cargue exitoso: ${d.registros_cargados} registros (se eliminaron ${d.registros_reemplazados} anteriores).`; estado.className = "ok"; page = 1; grid(); }
     else {
       estado.textContent = "Cargue rechazado: no se modifico la informacion."; estado.className = "err";
-      (d.errores || [{ mensaje: d.error }]).forEach((e) => errores.append(el("li", { textContent: (e.fila ? `Fila ${e.fila}: ` : "") + e.mensaje })));
+      (d.errores || [{ mensaje: d.error }]).forEach((e) => errores.append(el("li", { textContent: (e.fila ? `Fila ${e.fila}: ` : "") + e.mensaje + (e.filas ? ` (filas ${e.filas.join(", ")})` : "") })));
     }
   }
   filtros.forEach((i) => i.addEventListener("input", () => { page = 1; grid(); })); // filtro mientras se escribe
@@ -57,6 +57,12 @@ const SECTIONS = [
     columns: [["segmento_especial", "Segmento especial"], ["segmento", "Segmento"], ["destino", "Destino"], ["seguro_cuota_protegida", "Seguro cuota protegida"],
       ["seguro_vive_la_vida", "Seguro vive la vida"], ["tasa_especial_mv", "Tasa especial MV"], ["fecha_vigencia", "Fecha vigencia"], ["estado", "Estado"]],
     filters: [["segmento_especial", "Segmento especial"], ["segmento", "Segmento"], ["destino", "Destino"], ["seguro_cuota_protegida", "Seguro cuota protegida"], ["seguro_vive_la_vida", "Seguro vive la vida"]],
+  }),
+  gridSection({
+    type: "commercial_plant", title: "TO_116 Planta comercial",
+    note: "Un codigo repetido en el archivo (sin distinguir mayusculas ni espacios) rechaza el cargue completo. Grilla ordenada por Zona comercial.",
+    columns: [["codigo", "Código del comercial"], ["usuario_comercial_originador", "Usuario comercial originador"], ["zona_comercial", "Zona comercial"]],
+    filters: [],
   }),
 ];
 SECTIONS.forEach((s) => { $("secciones").append(s.node); s.refresh && s.refresh(); });

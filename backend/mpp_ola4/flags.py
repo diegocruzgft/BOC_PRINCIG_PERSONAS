@@ -23,6 +23,11 @@ def s116_dup_ignore_case_and_spaces():
     return _on("OLA4_S116_DUP_IGNORE_CASE_AND_SPACES", "1")
 
 
+def s116_require_all_fields():
+    """Sin supuesto propio (S116-3: se mantiene lo implementado): el molde valida celdas vacias por defecto."""
+    return _on("OLA4_S116_REQUIRE_ALL_FIELDS", "1")
+
+
 def s117_enforce_role():
     """S117-3: solo el rol Administrador Pricing Personas descarga."""
     return _on("OLA4_S117_ENFORCE_ROLE", "1")

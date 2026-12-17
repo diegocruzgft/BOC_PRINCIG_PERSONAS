@@ -37,8 +37,25 @@ def files():
     return out
 
 
+PC_COLS = ["CÓDIGO DEL COMERCIAL", "USUARIO COMERCIAL ORIGINADOR", "ZONA COMERCIAL"]
+
+
+def pc_rows():
+    zonas = ["ZONA_NORTE", "ZONA_CENTRO", "ZONA_SUR", "ZONA_ORIENTE"]
+    rows = [["COM%03d" % i, "usuario.ficticio%d" % i, zonas[i % 4]] for i in range(1, 13)]
+    random.Random(116).shuffle(rows)
+    return rows
+
+
 def extra_files():
-    return {}
+    r = pc_rows()
+    return {
+        "planta_comercial_valida.xlsx": [PC_COLS] + r,
+        # el mismo codigo repetido en las filas 3 y 6 (exacto) y otro repetido con distinta escritura (filas 4 y 7)
+        "planta_comercial_duplicados.xlsx": [PC_COLS, r[0], r[1], [r[0][0], "otro.usuario", "ZONA_SUR"], r[2], r[3],
+                                             [r[1][0].lower() + " ", "otro.usuario", "ZONA_NORTE"]],
+        "planta_comercial_columna_faltante.xlsx": [PC_COLS[:2]] + [x[:2] for x in r[:4]],
+    }
 
 
 if __name__ == "__main__":

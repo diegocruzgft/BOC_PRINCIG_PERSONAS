@@ -52,3 +52,37 @@ Sin supuesto de la fábrica más allá de la petición: celda vacía = error (el
 
 ### Qué no se pudo validar sin el banco
 SQL Server (`OPENJSON`, transacción, colación), `SP_MERGE_SEGMENTOS_ESPECIALES` real y quién lo consume, `ParameterDefinition` real y su propiedad de filtro, compilación Angular, catálogos reales, validación del negocio de S114-3.
+
+---
+## TO_116 Planta comercial
+
+### Construido (sandbox)
+| Criterio | Dónde | Estado |
+| --- | --- | --- |
+| 1 No cargar archivos con códigos duplicados | `commercial_plant.validate_file`: compara el Código sin distinguir mayúsculas ni espacios (S116-1, bandera `OLA4_S116_DUP_IGNORE_CASE_AND_SPACES`); si hay un duplicado se **rechaza el cargue completo** (no se carga ninguna fila, la información anterior no cambia), con el mensaje S0 `El registro que intenta cargar ya existe para la llave <Código>` y las filas: `fila` (la repetida) y `filas` (todas las del código, incluida la original) | VERIFICADO (16 pruebas) |
+| 2 Orden por Zona comercial ascendente | `sort_fields: ['zona_comercial']` (sin distinguir mayúsculas; estable: empates en orden de cargue); `VW_PLANTA_COMERCIAL` | Python VERIFICADO; SQL NO EJECUTADO |
+| Nota: no cambiar el orden de columnas | `valid_columns` y `fields` en el orden CÓDIGO DEL COMERCIAL, USUARIO COMERCIAL ORIGINADOR, ZONA COMERCIAL (S116-2); prueba de orden de claves | VERIFICADO |
+
+### Qué cambiar en el código real (por archivo)
+| Archivo real | Cambio |
+| --- | --- |
+| `load_commercial_plant_use_case` (backend) | Antes de invocar `SP_INSERT_PLANTA_COMERCIAL`: normalizar el Código (`recortar`, quitar todos los espacios, `casefold`), agrupar y, si algún grupo tiene más de una fila, **devolver error sin invocar el SP**, con el mensaje S0 y las filas. Referencia: `backend/mpp_ola4/commercial_plant.py` (`dup_key`, `validate_file`). Insertar solo si el archivo entero valida |
+| `CONFIG_JSON_COMMERCIAL_PLANT` | Sin cambio (columnas y orden actuales, S116-2) |
+| `parameter-definitions.config.ts` (entrada `commercial_plant`) | `sortFields: [{key:'ZONA COMERCIAL', direction:'asc'}]`; **no** tocar columnas. Ver `front/ola4/commercial_plant.snippet.ts` |
+| Front: pintado del error del cargue | Mostrar el mensaje y las filas devueltas (forma exacta del componente real: no conocida) |
+| SQL `SP_GET_PLANTA_COMERCIAL` (o la vista que use) | `ORDER BY ZONA_COMERCIAL ASC` (más un desempate estable); ver `db/sql_ola4/12_planta_comercial.sql` |
+| SQL `SP_INSERT_PLANTA_COMERCIAL` / tabla | Defensa opcional en la base: índice único sobre el Código normalizado (columna calculada persistida de `TBL_PLANTA_COMERCIAL` del sandbox). **Verificar antes** que los datos actuales no tengan duplicados (el índice fallaría al crearse) |
+
+### Supuestos aplicados
+S116-1 (duplicado dentro del archivo, sin mayúsculas ni espacios, rechazo total, mensaje S0 con filas), S116-2 (columnas y orden), S116-3 (se mantiene lo ya implementado), S0.
+Sin supuesto propio: celda vacía = error (molde: `skipEmptyCellsValidation` apagado por defecto), apagable con `OLA4_S116_REQUIRE_ALL_FIELDS=0`; el Código es siempre obligatorio.
+
+### Preguntas abiertas
+- **Q-116-1** Duplicado contra lo ya guardado: no se valida (el cargue reemplaza todo, S116-1). ¿Se requiere también contra la base?
+- **Q-116-2** "Sin distinguir espacios": se interpretó como quitar **todos** los espacios (también los internos, `COM 001` = `COM001`). ¿O solo los de los bordes?
+- **Q-116-3** Validaciones de TO_090 (texto no está en Kora): no conocidas; no se agregó ninguna. Zona comercial no se valida contra el catálogo "Zonas Comerciales" (no pedido).
+- **Q-116-4** Otros campos obligatorios, longitudes y tipo del Código (los códigos numéricos de Excel se guardan como texto, `1001.0` -> `1001`).
+- **Q-116-5** Orden de desempate dentro de la misma zona (hoy: orden de cargue).
+
+### Qué no se pudo validar sin el banco
+`load_commercial_plant_use_case` y `SP_INSERT/GET_PLANTA_COMERCIAL` reales y su comportamiento actual (reemplazo total o inserción), SQL Server, compilación Angular, volumen de datos reales, validación del negocio de S116-1.
