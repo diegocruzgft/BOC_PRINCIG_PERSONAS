@@ -275,7 +275,9 @@ def validate_file(data, catalogs, spec=None):
         for c, h in named:
             if c.plazo_de_producto and c.field in rec and rec[c.field] not in catalogs.plazos:
                 row_errors.append(err("FUERA_DE_CATALOGO", "El plazo %s de '%s' no existe en PRODUCTO_PLAZOS" % (rec[c.field], h), columna=h))
-            if c.plazo_con and c.field in rec and c.plazo_con in rec and rec[c.field] not in set(plazos_pp.get(rec[c.plazo_con], [])):
+            if (c.plazo_con and c.field in rec and c.plazo_con in rec
+                    and cats[c.plazo_con].get(rec[c.plazo_con].casefold()) is not None  # producto valido
+                    and rec[c.field] not in set(plazos_pp.get(rec[c.plazo_con], []))):
                 row_errors.append(err("FUERA_DE_CATALOGO", "El plazo %s de '%s' no existe en PRODUCTO_PLAZOS para el producto '%s'" % (rec[c.field], h, rec[c.plazo_con]), columna=h))
         if all(k in rec for k in spec.key_fields):
             k = tuple(rec[x].casefold() if isinstance(rec[x], str) else rec[x] for x in spec.key_fields)

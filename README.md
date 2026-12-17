@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | `db/sql/` | Esquemas ADMMPP/ADMMPP_PR, tablas de apoyo, `TBL_/VW_OPEX_VIVIENDA`, `SP_MERGE_OPEX_VIVIENDA`, auditoría propuesta | **No** (no hay SQL Server) |
 | `backend/mpp_opex/` | Caso de uso, validaciones, puerto + adaptador en memoria y SQL (pyodbc), config | Sí (memoria); SQL **no** |
-| `backend/function_app.py` | Azure Functions v2 (`get-params`, `load-params`, `get-audit`) | **No** (no hay Core Tools) |
+| `backend/function_app.py` | Azure Functions v2 (`get-params`, `load-params`, `get-audit` y, solo VIV_014, `update-param`) | **No** (no hay Core Tools) |
 | `backend/local_runner.py` | Mismos 3 endpoints con `http.server` + sirve la pantalla del sandbox | Sí |
 | `front/*.snippet.ts` | Entrada Angular real (**no compilada**) | No |
 | `front/sandbox/` | Pantalla HTML+JS del sandbox (**no es el módulo real**) | Sintaxis JS verificada; flujo por HTTP verificado |
@@ -44,3 +44,4 @@ Regenerar tras cambiar un spec: `python3 tools/generar_sql.py && python3 tools/g
 | VIV_015 CoR por Score | `cor_score_vivienda` | `cor_score_vivienda_*.xlsx` | `tests/test_viv_015_cor_score.py` |
 | VIV_019 Otros ingresos y egresos | `otros_ing_egr_vivienda` | `otros_ing_egr_vivienda_*.xlsx` | `tests/test_viv_019_otros_ingresos_egresos.py` |
 | VIV_021 RO Vivienda | `ro_vivienda` | `ro_vivienda_*.xlsx` | `tests/test_viv_021_ro_vivienda.py` |
+| VIV_014 Factor Ajuste FTP (Excel + edición manual) | `factor_ajuste_ftp_vivienda` | `factor_ajuste_ftp_vivienda_*.xlsx` | `tests/test_viv_014_factor_ajuste_ftp.py` |

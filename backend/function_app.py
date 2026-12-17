@@ -5,7 +5,7 @@ import json
 
 import azure.functions as func
 
-from mpp_opex.handlers import get_audit, get_params, load_params
+from mpp_opex.handlers import get_audit, get_params, load_params, update_param
 from mpp_opex.registry import build_repository
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
@@ -30,3 +30,9 @@ def load_params_fn(req: func.HttpRequest) -> func.HttpResponse:
 @app.route(route="get-audit", methods=["GET"])
 def get_audit_fn(req: func.HttpRequest) -> func.HttpResponse:
     return _json(*get_audit(_repo, dict(req.params)))
+
+
+@app.route(route="update-param", methods=["PUT"])
+def update_param_fn(req: func.HttpRequest) -> func.HttpResponse:
+    headers = {k.lower(): v for k, v in req.headers.items()}
+    return _json(*update_param(_repo, dict(req.params), headers, req.get_body()))

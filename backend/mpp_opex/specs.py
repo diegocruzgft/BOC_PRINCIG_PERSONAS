@@ -242,4 +242,24 @@ RO_VIVIENDA = ParamSpec(
     supuestos=("S0", "S021-1", "S021-2", "S021-3", "Q-O2-1", "Q-O2-2"),
 )
 
-SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI, COR_SCORE, OTROS_ING_EGR, RO_VIVIENDA)}
+# --- VIV_014: Factor Ajuste FTP; molde `ftp` de Libre Inversion. Excel MAS edicion manual de registros existentes --------------
+FACTOR_AJUSTE_FTP = ParamSpec(
+    param_type="factor_ajuste_ftp_vivienda", hu="VIV_014", title="Factor Ajuste FTP Vivienda", sql="FACTOR_AJUSTE_FTP_VIVIENDA",
+    columns=(
+        _c("Producto", "producto", "catalog", catalog="productos", key=True, filter=True),          # PRODUCTOS (TO_096)
+        _c("Tipo Tasa", "tipo_tasa", "catalog", catalog="tipos_tasa", key=True, filter=True),       # TIPO TASA (VIV_003)
+        # Producto/plazos (VIV_012): el PAR (producto, plazo) debe existir en PRODUCTO_PLAZOS
+        _c("Plazo", "plazo", "int", lo=D(0), hi=D(INT32_MAX), key=True, filter=True, plazo_con="producto"),
+        _c("Factor Ajuste FTP", "factor_ajuste_ftp", "pct", label="Factor Ajuste FTP", **FRAC_SIGNED),  # -100 % a 100 %, acepta negativos
+    ),
+    sort=("producto", "tipo_tasa", "plazo"),  # CA4: Producto asc, Tipo Tasa asc, Plazo numerico asc
+    # S014-2: la edicion manual solo ACTUALIZA el valor de registros existentes; no se crean ni eliminan a mano. La llave
+    # identifica el registro y no se edita (pregunta abierta Q-014-1). S014-3: un nuevo Excel reemplaza todo, ediciones incluidas.
+    editable=("factor_ajuste_ftp",),
+    real_files=("CONFIG_JSON_FTP (molde) o uno nuevo y registro en param_types_registry.py", "load_*_use_case.py y un caso de uso "
+                "de edicion (base_dto_crud_use_case) con su DTO y SP_CRUD_*", "parameter-definitions.config.ts (editButton)",
+                "SP_MERGE_TASAS_FTP (molde)", "VW_TASAS_FTP (molde)"),
+    supuestos=("S0", "S014-1", "S014-2", "S014-3", "Q-O2-1"),
+)
+
+SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI, COR_SCORE, OTROS_ING_EGR, RO_VIVIENDA, FACTOR_AJUSTE_FTP)}

@@ -1,5 +1,6 @@
-"""Logica de los 3 endpoints, independiente del servidor (Azure Functions o runner local).
-Cada funcion devuelve (status_http, dict_json). Solo lectura salvo load_params; no hay endpoints de editar ni borrar."""
+"""Logica de los endpoints (get-params, load-params, get-audit y, solo para VIV_014, update-param), independiente del servidor
+(Azure Functions o runner local). Cada funcion devuelve (status_http, dict_json). Solo lectura salvo load_params y update_param;
+no hay endpoints de crear ni borrar registros a mano."""
 import base64
 import binascii
 import json
@@ -8,7 +9,7 @@ from email import policy
 
 from . import config
 from .query_use_cases import InvalidRequest
-from .registry import AUDIT_USE_CASES, GET_USE_CASES, LOAD_USE_CASES
+from .registry import AUDIT_USE_CASES, GET_USE_CASES, LOAD_USE_CASES, UPDATE_USE_CASES
 from .specs import SPECS
 
 
@@ -73,3 +74,21 @@ def load_params(repo, query, headers, body):
     user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
     result = LOAD_USE_CASES[pt](repo).execute(data, name, user)
     return (200 if result.ok else 422), result.to_dict()
+
+
+def update_param(repo, query, headers, body):
+    """PUT update-param: edicion manual de UN registro existente. Cuerpo JSON {"clave": {...}, "cambios": {...}}.
+    Solo para parametros con edicion manual (VIV_014); el resto responde 405. No hay endpoints de crear ni borrar a mano."""
+    try:
+        pt = _param_type(query)
+        try:
+            doc = json.loads(body.decode("utf-8"))
+            key, changes = doc["clave"], doc["cambios"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise InvalidRequest('JSON invalido: se espera {"clave": {...}, "cambios": {...}}')
+    except InvalidRequest as exc:
+        return 400, {"error": str(exc)}
+    if pt not in UPDATE_USE_CASES:
+        return 405, {"error": "Este parametro no permite edicion manual: se actualiza solo con un nuevo Excel"}
+    user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
+    return UPDATE_USE_CASES[pt](repo).execute(key, changes, user)

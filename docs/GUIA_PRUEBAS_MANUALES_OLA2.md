@@ -65,3 +65,18 @@ TO_096/098/099); archivos de más de 20.000 filas (Blob); volúmenes; validació
 | `_duplicados` | `... llave SEG_FICTICIO_C - LINEA_FICTICIA_2 - DESTINO_FICTICIO_2 - TASA_FICTICIA_FIJA - 0 - 0 - 120 - CLUSTER_FICTICIO_B - RANGO_FICTICIO_1` (fila 8) |
 | `_fuera_de_rango` | filas 2 (Rentabilidad `5`), 3 (score `-5`), 4 (`abc`) rechazadas; fila 5 (`12.5%`) válida |
 | `_columna_faltante` | «Falta la columna obligatoria 'Cumplimiento_RO'» |
+
+## VIV_014 Factor Ajuste FTP (`factor_ajuste_ftp_vivienda`): Excel y edición manual
+Esta HU **sí** tiene edición: en la grilla cada fila tiene el botón «Editar factor_ajuste_ftp» (no hay botón de borrar ni de crear); el caso 10 de los casos comunes no aplica.
+
+| Caso | Esperado |
+| --- | --- |
+| `_valido` | 16 registros en 2 páginas (10 y 6); primera fila `PRODUCTO_FICTICIO_A / TASA_FICTICIA_FIJA / 60`, factor `-0.05` |
+| Filtros | producto `vivienda` = 8; `producto_ficticio` = 8; tipo `fija` = 8; plazo `120` = 6; VIVIENDA + FIJA + 60 = 1 |
+| `_duplicados` | `... llave VIVIENDA - TASA_FICTICIA_VARIABLE - 240` (fila 8) |
+| `_fuera_de_rango` | filas 2 (factor `5`), 3 (plazo `-5`), 4 (`abc`) rechazadas; fila 5 (`12.5%`) válida |
+| Par producto-plazo | un Excel con `PRODUCTO_FICTICIO_A` y plazo `240` se rechaza (240 solo existe para VIVIENDA y B) |
+| Edición válida | cargar `_valido`; editar la fila `VIVIENDA / TASA_FICTICIA_FIJA / 60` con `5%`: la grilla muestra `0.05`, el «Último cargue» pasa al usuario que editó y `curl "http://127.0.0.1:8077/api/get-audit?paramType=factor_ajuste_ftp_vivienda"` muestra una fila `EDICION` con `factor_ajuste_ftp: -0.08 -> 0.05` |
+| Edición inválida | valores `5`, `-101%`, `abc`, `0.12345` o vacío: rechazada, el registro no cambia y no se audita |
+| Sin crear ni borrar | `curl -X PUT -H "Content-Type: application/json" -d '{"clave":{"producto":"VIVIENDA","tipo_tasa":"TASA_FICTICIA_FIJA","plazo":999},"cambios":{"factor_ajuste_ftp":0.1}}' "http://127.0.0.1:8077/api/update-param?paramType=factor_ajuste_ftp_vivienda"` responde 404; cambiar un campo de la llave responde 400; `DELETE` responde 501 |
+| Excel después de editar | cargar de nuevo `_valido`: el valor editado se pierde (S014-3) y la auditoría conserva `EXITOSO`, `EDICION`, `EXITOSO` |

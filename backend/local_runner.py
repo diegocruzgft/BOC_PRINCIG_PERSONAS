@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mpp_opex import config  # noqa: E402
-from mpp_opex.handlers import get_audit, get_meta, get_params, load_params  # noqa: E402
+from mpp_opex.handlers import get_audit, get_meta, get_params, load_params, update_param  # noqa: E402
 from mpp_opex.registry import build_repository  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox")
@@ -52,6 +52,14 @@ def make_handler(repo):
             if u.path == "/sandbox/reset" and hasattr(repo, "reset"):
                 repo.reset()
                 return self._send(200, {"ok": True})
+            self._send(404, {"error": "no encontrado"})
+
+        def do_PUT(self):
+            u = urlparse(self.path)
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if u.path == "/api/update-param":
+                headers = {k.lower(): v for k, v in self.headers.items()}
+                return self._send(*update_param(repo, dict(parse_qsl(u.query)), headers, body))
             self._send(404, {"error": "no encontrado"})
 
         def log_message(self, fmt, *args):

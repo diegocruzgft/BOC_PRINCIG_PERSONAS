@@ -24,6 +24,10 @@ class ParamSuite:
     BASE = None          # registro valido (dict por campo) para armar casos a mano
     FILTERS = ()         # (consulta, total esperado)
     READ_ONLY = True     # sin edicion manual
+    KEYF = "segmento"    # campo de catalogo de la llave que usan las pruebas comunes
+    KEYCAT = "segmentos" # su catalogo en el repositorio
+    ALTS = ("SEG_FICTICIO_B", "SEG_FICTICIO_C")  # dos valores validos distintos del base para ese campo
+    EXTRA_REPO = {}      # argumentos extra del repositorio para el caso «catalogo del repositorio»
 
     # ---- utilidades
     @property
@@ -94,11 +98,12 @@ class ParamSuite:
     # ---- reglas comunes
     def test_reemplazo_total_y_cargue_fallido_no_cambia_nada(self):
         repo = self.newrepo()
-        self.load(repo, self.xl([self.rowof(), self.rowof(segmento="SEG_FICTICIO_B")]))
-        r = self.load(repo, self.xl([self.rowof(segmento="SEG_FICTICIO_C")]), user="beto.ficticio")
+        k = self.KEYF
+        self.load(repo, self.xl([self.rowof(), self.rowof(**{k: self.ALTS[0]})]))
+        r = self.load(repo, self.xl([self.rowof(**{k: self.ALTS[1]})]), user="beto.ficticio")
         self.assertTrue(r.ok, r.errors)
         self.assertEqual(r.replaced, 2)
-        self.assertEqual([x["segmento"] for x in self.snap(repo)], ["SEG_FICTICIO_C"])
+        self.assertEqual([x[k] for x in self.snap(repo)], [self.ALTS[1]])
         before, last = self.snap(repo), repo.get_last_load(self.PT)
         for bad in (self.xl([self.rowof(), self.rowof()]), b"no es un excel"):
             self.assertFalse(self.load(repo, bad, user="otro").ok)
@@ -106,20 +111,22 @@ class ParamSuite:
         self.assertEqual(repo.get_last_load(self.PT), last)
         self.assertEqual(repo.get_audit(1, 10, self.PT)[0][0]["resultado"], "RECHAZADO")
         repo.fail_on_replace = True
-        self.assertEqual(s.codes(self.load(repo, self.xl([self.rowof(segmento="SEG_FICTICIO_A")]))), ["ERROR_REPOSITORIO"])
+        self.assertEqual(s.codes(self.load(repo, self.xl([self.rowof()]))), ["ERROR_REPOSITORIO"])
         self.assertEqual(self.snap(repo), before)
 
     def test_duplicado_ignora_mayusculas_del_catalogo(self):
-        r = self.load(self.newrepo(), self.xl([self.rowof(), self.rowof(segmento="seg_ficticio_a")]))
+        r = self.load(self.newrepo(), self.xl([self.rowof(), self.rowof(**{self.KEYF: self.BASE[self.KEYF].lower()})]))
         self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
 
     def test_campo_obligatorio_vacio_y_catalogos_contra_el_repositorio(self):
-        r = self.load(self.newrepo(), self.xl([self.rowof(segmento=None)]))
+        k = self.KEYF
+        r = self.load(self.newrepo(), self.xl([self.rowof(**{k: None})]))
         self.assertEqual(s.codes(r), ["VALOR_AUSENTE"])
-        r = self.load(self.newrepo(), self.xl([self.rowof(segmento="NO_EXISTE")]))
+        r = self.load(self.newrepo(), self.xl([self.rowof(**{k: "NO_EXISTE"})]))
         self.assertEqual(s.codes(r), ["FUERA_DE_CATALOGO"])
         # el catalogo viene del repositorio, no de listas fijas: con otro catalogo el mismo archivo es valido
-        self.assertTrue(self.load(self.newrepo(segmentos=["NO_EXISTE"]), self.xl([self.rowof(segmento="NO_EXISTE")])).ok)
+        repo = self.newrepo(**dict(self.EXTRA_REPO, **{self.KEYCAT: ["NO_EXISTE"]}))
+        self.assertTrue(self.load(repo, self.xl([self.rowof(**{k: "NO_EXISTE"})])).ok)
 
     def test_archivo_vacio_o_sin_registros(self):
         self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([]))), ["ESTRUCTURA_INVALIDA"])
@@ -145,7 +152,7 @@ class ParamSuite:
         self.assertTrue(self.load(repo, self.fx("valido")).ok)
         for query, total in self.FILTERS:
             self.assertEqual(self.get(repo, **query)[1]["total"], total, query)
-        self.assertEqual(self.get(repo, segmento="inexistente")[1]["total"], 0)
+        self.assertEqual(self.get(repo, **{self.spec.filter_fields[0]: "inexistente"})[1]["total"], 0)
 
     def test_filtro_invalido_o_pagina_invalida_es_400(self):
         repo = self.newrepo()
@@ -190,6 +197,7 @@ class HttpSuite:
 
     def test_flujo_http(self):
         q = "?paramType=" + self.PT
+        self.call("POST", "/sandbox/reset")  # el servidor se comparte entre pruebas de la clase
         body, h = self.multipart("dup.xlsx", self.fx("duplicados"))
         st, out = self.call("POST", "/api/load-params" + q, body, h)
         self.assertEqual(st, 422)
@@ -199,7 +207,7 @@ class HttpSuite:
         st, out = self.call("POST", "/api/load-params" + q, body, h)
         self.assertEqual((st, out["registros_cargados"]), (200, self.TOTAL))
         st, grid = self.call("GET", "/api/get-params" + q + "&page=2")
-        self.assertEqual((st, grid["total"], len(grid["items"]), grid["ultimo_cargue"]["usuario"]), (200, self.TOTAL, 10, "ana.http"))
+        self.assertEqual((st, grid["total"], len(grid["items"]), grid["ultimo_cargue"]["usuario"]), (200, self.TOTAL, min(10, self.TOTAL - 10), "ana.http"))
         st, audit = self.call("GET", "/api/get-audit" + q)
         self.assertEqual([a["resultado"] for a in audit["items"]], ["EXITOSO", "RECHAZADO"])
 
@@ -217,3 +225,7 @@ class HttpSuite:
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 urllib.request.urlopen(req)
             self.assertIn(ctx.exception.code, (404, 405, 501))
+        # y la edicion manual tampoco existe para estos parametros: 405 con mensaje, sin tocar datos
+        st, out = self.call("PUT", "/api/update-param?paramType=" + self.PT, json.dumps({"clave": {}, "cambios": {"x": 1}}).encode(),
+                            {"Content-Type": "application/json"})
+        self.assertEqual(st, 405)

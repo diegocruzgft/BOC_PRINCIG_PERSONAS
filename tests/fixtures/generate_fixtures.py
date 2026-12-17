@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "backend"))
 from xlsx_writer import build_xlsx  # noqa: E402
 from mpp_opex import config  # noqa: E402
-from mpp_opex.specs import SPECS  # noqa: E402
+from mpp_opex.specs import SEED_PLAZOS, SPECS  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
 
@@ -69,12 +69,16 @@ FX = {
         rango_score_inferior=[0, 500], rango_monto_inferior=[0, 50000000], rango_plazo_inferior=[60, 120],
         cluster=["CLUSTER_FICTICIO_A", "CLUSTER_FICTICIO_B"], rango_cluster=["RANGO_FICTICIO_1", "RANGO_FICTICIO_2"]),
         values=lambda i, spec: {"rentabilidad_objetivo": round(0.05 + 0.0025 * (i % 20), 4), "cumplimiento_ro": round((i % 30 - 15) * 0.01, 4)}),
+    # S014-1: llave Producto - Tipo Tasa - Plazo. Solo pares (producto, plazo) que existen en PRODUCTO_PLAZOS del sandbox.
+    "factor_ajuste_ftp_vivienda": dict(seed=14, combos=lambda: [
+        (prod, tipo, plazo) for prod, plazos in SEED_PLAZOS.items() for plazo in plazos
+        for tipo in ("TASA_FICTICIA_FIJA", "TASA_FICTICIA_VARIABLE")]),
 }
 
 
 def ola2_rows(pt):
     spec, fx = SPECS[pt], FX[pt]
-    combos = list(itertools.product(*[fx["keys"][f] for f in spec.key_fields]))
+    combos = fx["combos"]() if "combos" in fx else list(itertools.product(*[fx["keys"][f] for f in spec.key_fields]))
     rnd = random.Random(fx["seed"])
     if len(combos) > MAX_ROWS:
         combos = rnd.sample(combos, MAX_ROWS)

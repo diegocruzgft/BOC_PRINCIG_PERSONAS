@@ -77,3 +77,18 @@ Preguntas abiertas VIV_019: **Q-O2-1** (fracción o puntos). **Q-019-1**: el red
 | CA6 | La grilla solo muestra el último cargue; no hay opción de actualizar registros | sin endpoints de edición |
 
 Preguntas abiertas VIV_021: **Q-O2-1** (fracción o puntos), **Q-O2-2** (encabezado «Clúster» con tilde en esta HU y «Cluster» sin tilde en VIV_022). **Q-021-1**: la HU dice «queda solo el último cargue de cada producto incluido en el archivo» pero no hay campo Producto: se resolvió con S021-2 (reemplazo total); falta confirmarlo. **Q-021-2**: los datos de `SP_OBTENER_RENTAB_OBJ` (consulta de la RO por el cálculo) no se tocaron: ¿quién la consume en Vivienda?
+
+## VIV_014 Factor Ajuste FTP
+| ID | Supuesto aplicado | Dónde |
+|---|---|---|
+| S0 / S014-1 | El mensaje de duplicado es `El registro que intenta cargar ya existe para la llave <Producto> - <Tipo Tasa> - <Plazo>` (**no** el literal de CA2 «…para el producto XXX») | `DUP_MESSAGE` |
+| S014-2 | La edición manual solo **actualiza** registros existentes; no se crean ni eliminan registros a mano. Solo se edita el valor `Factor Ajuste FTP`; la llave (Producto, Tipo Tasa, Plazo) identifica el registro y no se edita | `ParamSpec.editable`, `UpdateParamUseCase`, `PUT update-param` |
+| S014-3 | Un nuevo cargue Excel reemplaza toda la información, **incluidas las ediciones manuales**; la auditoría conserva el historial (cargues y ediciones con valor anterior y nuevo) | `replace_all`, auditoría `EDICION` |
+| CA1 | La «última actualización exitosa» incluye las ediciones manuales (usuario, fecha y hora de la última, sea cargue o edición) | `get_last_load` |
+| CA6 | «Mismas validaciones y trazabilidad» en la edición: mismo rango (-100 % a 100 %), 4 decimales, auditoría con usuario y hora | `UpdateParamUseCase` |
+| Plazo | «Producto/plazos (VIV_012)»: el **par** (producto, plazo) debe existir en PRODUCTO_PLAZOS (un plazo válido para un producto puede no serlo para otro). Los plazos que se muestran en la edición no se pueden cambiar (llave) | `Col.plazo_con` |
+| Producto | Catálogo PRODUCTOS (TO_096); datos ficticios `VIVIENDA`, `PRODUCTO_FICTICIO_A/B`. Producto, tipo tasa por contiene sin distinguir mayúsculas; plazo por igualdad | — |
+| Orden | Producto asc, Tipo Tasa asc, Plazo numérico asc | `ParamSpec.sort` |
+| Construcción | Parámetro nuevo (`viewType 'table'`, `supportsFileUpload true`, `editButton true`; molde `ftp`) | snippet |
+
+Preguntas abiertas VIV_014: **Q-O2-1** (fracción o puntos). **Q-014-1**: ¿el administrador puede editar también la llave (Producto, Tipo Tasa, Plazo) o solo el factor? Se asumió solo el factor (editar la llave equivale a crear o mover registros, lo que S014-2 descarta). **Q-014-2**: CA2 pide el literal «…ya existe para el producto XXX»: se aplicó S0 (con la llave completa); falta confirmar con el negocio. **Q-014-3**: ¿cuál es el rol que puede editar? (sin autenticación en el sandbox; el real depende de APIM, gap T2). **Q-014-4**: la edición manual no verifica que haya habido un cargue previo; solo exige que el registro exista.
