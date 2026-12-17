@@ -28,3 +28,10 @@ Reiniciar: botón «Reiniciar sandbox» (o `curl -X POST http://127.0.0.1:8077/s
 (`set -a; source .env; set +a`). Con `SANDBOX_REPOSITORY=sql` el runner usa el adaptador SQL (**no probado**).
 
 Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUNTO_TECNICO_OPEX_VIVIENDA.md`.
+
+## Ola 3: tablas administrables (rama `feature/SF-216-171226-ola3`)
+CRUD en pantalla, sin cargue Excel, en el paquete `backend/mpp_admin/` (rutas `/api/admin/*`, pantalla
+`front/sandbox/admin.html?table=<tabla>`). Banderas de lo «por confirmar» en `backend/mpp_admin/config.py` (`FLAGS`).
+| HU | Tabla | Documento |
+| --- | --- | --- |
+| TO_100 | Estamentos (`?table=estamentos`) | `docs/TO_100_ESTAMENTOS.md` |

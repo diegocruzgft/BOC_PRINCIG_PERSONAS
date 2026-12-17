@@ -1,0 +1,4 @@
+-- Vista de la grilla de TO_100 (orden por ID ascendente lo aplica la consulta con ORDER BY ID; la vista no ordena). Sin ejecutar.
+CREATE OR ALTER VIEW ADMMPP.VW_ESTAMENTOS AS
+SELECT ID_ESTAMENTOS AS ID, DESCRIPCION, USUARIO_ACTUALIZACION, FECHA_ACTUALIZACION FROM ADMMPP.TBL_ESTAMENTOS;
+GO

@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Sandbox tablas administrables</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:24px;max-width:1000px;color:#222}
+ .aviso{background:#fff3cd;border:1px solid #e0c36a;padding:8px 12px;border-radius:6px;font-size:13px}
+ table{border-collapse:collapse;width:100%;margin-top:12px} th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:14px}
+ th{background:#f0f0f0} td.n{text-align:right} .err{color:#a00} .ok{color:#070} button{margin-right:6px}
+ fieldset{margin-top:12px} label{margin-right:10px} input[readonly]{background:#eee}
+</style>
+</head>
+<body>
+<h1 id="titulo">Tablas administrables</h1>
+<p class="aviso"><b>PANTALLA DEL SANDBOX</b> (HTML+JS sin build, datos ficticios). No es el modulo Angular real; el codigo real
+(no compilado) esta en <code>front/parameter-definitions.*.snippet.ts</code>. Usuario ficticio, sin autenticacion real.
+Tabla: <a href="admin.html?table=estamentos">Estamentos (TO_100)</a></p>
+
+<div><input id="busqueda" placeholder="Buscar por Descripción (filtra mientras escribe)" size="40">
+ <select id="f_estado" hidden><option value="">Todos los estados</option><option>Activo</option><option>Inactivo</option></select>
+ <button id="reiniciar" title="Solo sandbox con repositorio en memoria">Reiniciar sandbox</button></div>
+
+<table><thead><tr id="cabecera"></tr></thead><tbody id="filas"></tbody></table>
+<p><button id="ant">Anterior</button><button id="sig">Siguiente</button> <span id="pag"></span></p>
+
+<fieldset><legend id="leyenda">Nuevo registro</legend>
+ <label>ID <input id="c_id" size="6" readonly placeholder="automático"></label>
+ <label>Descripción <input id="c_desc" size="40"></label>
+ <label id="l_estado" hidden>Estado <select id="c_estado"><option>Activo</option><option>Inactivo</option></select></label>
+ Usuario: <input id="usuario" value="usuario.ficticio" size="14">
+ <button id="guardar">Guardar</button> <button id="nuevo">Nuevo</button>
+ <p id="estado"></p>
+</fieldset>
+<p><button id="verAuditoria">Ver auditoría (últimos 10)</button></p><ul id="auditoria"></ul>
+<script src="admin.js"></script>
+</body>
+</html>
