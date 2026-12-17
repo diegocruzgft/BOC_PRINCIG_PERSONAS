@@ -49,3 +49,17 @@ Preguntas abiertas VIV_016: **Q-O2-1** (fracción frente a puntos). **Q-016-1**:
 | Construcción | «Extender `cor` a VIVIENDA, con Excel y solo consulta»: aquí tipo nuevo `cor_score_vivienda` | — |
 
 Preguntas abiertas VIV_015: **Q-O2-1** (fracción o puntos). **Q-015-1**: la inconsistencia CA4 / tabla de ordenamiento se resolvió con S015-1; falta que el negocio la confirme. **Q-015-2**: ¿el plazo debe validarse contra producto/plazos (VIV_012) como en VIV_018/019?
+
+## VIV_019 Otros ingresos y egresos
+| ID | Supuesto aplicado | Dónde |
+|---|---|---|
+| S0 | Duplicado con Segmento - Línea - Rango_plazo_inferior - Rango_monto_inferior | `key_text` |
+| S019-1 | El cargue hace **reemplazo total** del parámetro de Vivienda (se descarta «por producto»: el archivo no trae campo Producto) | `replace_all`, SP |
+| S019-2 | Duplicados validados **solo dentro del archivo** (no «contra lo ya cargado», porque el archivo reemplaza todo) | prueba `test_s019_2_...` |
+| S019-3 | El valor se guarda con su signo tal como viene (-100 % a 100 %, 4 decimales); si es ingreso o egreso lo interpreta el cálculo | `kind='pct'`, rango -1..1 |
+| Redondeo | Esta HU dice «redondeo a 4 decimales»: se **redondea** (mitad hacia arriba, antes de validar el rango) en lugar de rechazar los decimales sobrantes como en las demás HU | `Col.round4=True` |
+| Plazo | `Rango_plazo_inferior`: «Producto/plazos (VIV_012)»; se valida contra `PRODUCTO_PLAZOS` del producto `PRODUCTO_VIVIENDA` (por defecto `VIVIENDA`), igual que el piloto VIV_018 | `Col.plazo_de_producto` |
+| Orden y filtros | Segmento y Línea alfabético; Plazo y Monto numérico; todo ascendente; filtros por los 4 campos | `ParamSpec.sort` |
+| Construcción | «Extender `oie` de LI a VIVIENDA, con Excel y solo lectura»: aquí tipo nuevo `otros_ing_egr_vivienda` | — |
+
+Preguntas abiertas VIV_019: **Q-O2-1** (fracción o puntos). **Q-019-1**: el redondeo (esta HU) frente al rechazo (las demás): ¿se unifica? **Q-019-2**: el SP revalida el rango pero recibe el valor ya redondeado por el caso de uso; si el banco quiere redondear en SQL hay que añadirlo al SP.

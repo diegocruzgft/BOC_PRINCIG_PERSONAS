@@ -60,6 +60,9 @@ FX = {
         segmento=SEGS, linea=LINS, rango_plazo_inferior=[12, 60], rango_monto_inferior=[0, 50000000], rango_score_inferior=[0, 500],
         subrogacion=[True, "No"], estado_garantia=["Nuevo", "Usada"]),
         values=lambda i, spec: {"cor_score_ea": round(0.02 + 0.0025 * (i % 30), 4)}),
+    # S019-1 / S019-2: reemplazo total; duplicados solo dentro del archivo. Plazos del catalogo de VIVIENDA.
+    "otros_ing_egr_vivienda": dict(seed=19, keys=dict(
+        segmento=SEGS, linea=LINS, rango_plazo_inferior=[60, 120, 180], rango_monto_inferior=[0, 50000000])),
 }
 
 

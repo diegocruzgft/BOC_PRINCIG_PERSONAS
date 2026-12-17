@@ -197,4 +197,24 @@ COR_SCORE = ParamSpec(
     supuestos=("S0", "S015-1", "S015-2", "S015-3", "Q-O2-1"),
 )
 
-SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI, COR_SCORE)}
+# --- VIV_019: Otros ingresos y egresos EA; molde `oie` de Libre Inversion. Solo lectura, misma llave y orden que VIV_018 ------
+OTROS_ING_EGR = ParamSpec(
+    param_type="otros_ing_egr_vivienda", hu="VIV_019", title="Otros ingresos y egresos Vivienda", sql="OTROS_ING_EGR_VIVIENDA",
+    columns=(
+        _c("Segmento", "segmento", "catalog", catalog="segmentos", key=True, filter=True),
+        _c("Línea", "linea", "catalog", catalog="lineas", key=True, filter=True),
+        _c("Rango_plazo_inferior", "rango_plazo_inferior", "int", lo=D(0), hi=D(INT32_MAX), key=True, filter=True,
+           plazo_de_producto=True, label="Rango plazo inferior"),  # HU: «Producto/plazos (VIV_012)»; igual que VIV_018
+        _c("Rango_monto_inferior", "rango_monto_inferior", "int", lo=D(0), hi=D(INT64_MAX), key=True, filter=True,
+           label="Rango monto inferior"),
+        # S019-3: se guarda con su signo (-100 % a 100 %, 4 decimales); ingreso o egreso lo interpreta el calculo, no el parametro.
+        # round4: la HU dice «redondeo a 4 decimales» (unica HU que lo dice): se redondea en vez de rechazar los decimales sobrantes.
+        _c("Otros_ingresos_y_egresos_EA", "otros_ingresos_egresos_ea", "pct", round4=True, label="Otros ingresos y egresos EA", **FRAC_SIGNED),
+    ),
+    sort=("segmento", "linea", "rango_plazo_inferior", "rango_monto_inferior"),
+    real_files=("CONFIG_JSON_INCOME_EXPENSES (o uno nuevo) y registro en param_types_registry.py", "load_*_use_case.py",
+                "parameter-definitions.config.ts", "SP_MERGE_TASAS_OTROS_ING_EGR_NAMV", "TBL_TASAS_OTROS_ING_EGR_NAMV"),
+    supuestos=("S0", "S019-1", "S019-2", "S019-3", "Q-O2-1"),
+)
+
+SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI, COR_SCORE, OTROS_ING_EGR)}

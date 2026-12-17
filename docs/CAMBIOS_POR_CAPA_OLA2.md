@@ -43,3 +43,10 @@ CA5 orden; CA6 reemplazo total y estructura (ignora columnas extra); CA7 sin edi
 | Front | `parameter-definitions.config.ts`: entrada `COR_SCORE_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`, 8 `excelColumns`, `sortFields` de S015-1) | `front/parameter-definitions.cor-score-vivienda.snippet.ts` | No compilado |
 | Backend | `CONFIG_JSON_COR_SCORE_VIVIENDA` (8 columnas), registro en `param_types_registry.py` (molde `cor`), `VIEWS_BY_PARAM_TYPE` → `VW_COR_SCORE_VIVIENDA` | spec `COR_SCORE` | Verificado en memoria |
 | SQL | `TBL_COR_SCORE_VIVIENDA` (llave de 7 campos; CHECK plazo y score 0..1000, monto ≥ 0, CoR 0..1), `VW_COR_SCORE_VIVIENDA` (orden S015-1), `SP_MERGE_COR_SCORE_VIVIENDA`. `SP_MERGE_COSTOS_RIESGO`/`VW_COSTOS_RIESGO` (LI) quedan intactos | `db/sql/23_viv_015.sql` | No ejecutado |
+
+## VIV_019 Otros ingresos y egresos (`otros_ing_egr_vivienda`)
+| Capa | Archivo real y cambio | Sandbox | Validación |
+| --- | --- | --- | --- |
+| Front | `parameter-definitions.config.ts`: entrada `OTROS_ING_EGR_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`, 5 `excelColumns`, 4 `sortFields`) | `front/parameter-definitions.otros-ing-egr-vivienda.snippet.ts` | No compilado |
+| Backend | `CONFIG_JSON_OTROS_ING_EGR_VIVIENDA` (5 columnas), registro en `param_types_registry.py` (molde `oie`; caso de uso con validación de plazo contra producto/plazos), `VIEWS_BY_PARAM_TYPE` → `VW_OTROS_ING_EGR_VIVIENDA` | spec `OTROS_ING_EGR` | Verificado en memoria |
+| SQL | `TBL_OTROS_ING_EGR_VIVIENDA` (llave de 4 campos, CHECK -1..1), `VW_OTROS_ING_EGR_VIVIENDA`, `SP_MERGE_OTROS_ING_EGR_VIVIENDA` (con `@PRODUCTO`). `SP_MERGE_TASAS_OTROS_ING_EGR_NAMV` / `TBL_TASAS_OTROS_ING_EGR_NAMV` (LI) quedan intactos | `db/sql/24_viv_019.sql` | No ejecutado |
