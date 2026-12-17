@@ -50,3 +50,10 @@ CA5 orden; CA6 reemplazo total y estructura (ignora columnas extra); CA7 sin edi
 | Front | `parameter-definitions.config.ts`: entrada `OTROS_ING_EGR_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`, 5 `excelColumns`, 4 `sortFields`) | `front/parameter-definitions.otros-ing-egr-vivienda.snippet.ts` | No compilado |
 | Backend | `CONFIG_JSON_OTROS_ING_EGR_VIVIENDA` (5 columnas), registro en `param_types_registry.py` (molde `oie`; caso de uso con validación de plazo contra producto/plazos), `VIEWS_BY_PARAM_TYPE` → `VW_OTROS_ING_EGR_VIVIENDA` | spec `OTROS_ING_EGR` | Verificado en memoria |
 | SQL | `TBL_OTROS_ING_EGR_VIVIENDA` (llave de 4 campos, CHECK -1..1), `VW_OTROS_ING_EGR_VIVIENDA`, `SP_MERGE_OTROS_ING_EGR_VIVIENDA` (con `@PRODUCTO`). `SP_MERGE_TASAS_OTROS_ING_EGR_NAMV` / `TBL_TASAS_OTROS_ING_EGR_NAMV` (LI) quedan intactos | `db/sql/24_viv_019.sql` | No ejecutado |
+
+## VIV_021 RO Vivienda (`ro_vivienda`)
+| Capa | Archivo real y cambio | Sandbox | Validación |
+| --- | --- | --- | --- |
+| Front | `parameter-definitions.config.ts`: entrada `RO_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`, 11 `excelColumns`, `sortFields` de 9 campos, 6 filtros) | `front/parameter-definitions.ro-vivienda.snippet.ts` | No compilado |
+| Backend | `CONFIG_JSON_RO_VIVIENDA` (11 columnas), registro en `param_types_registry.py` (molde `tp`/`ctp`), `VIEWS_BY_PARAM_TYPE` → `VW_RO_VIVIENDA`. Si el cálculo de tasa de Vivienda debe leer la RO, habría que añadir la consulta equivalente a `SP_OBTENER_RENTAB_OBJ` (no incluida: fuera de alcance de la HU) | spec `RO_VIVIENDA` | Verificado en memoria |
+| SQL | `TBL_RO_VIVIENDA` (llave de 9 campos, CHECK score y plazo 0..1000, monto ≥ 0, RO y cumplimiento -1..1), `VW_RO_VIVIENDA`, `SP_MERGE_RO_VIVIENDA`. `SP_MERGE_TASAS_RENTABILIDAD_OBJ` (LI) intacto | `db/sql/25_viv_021.sql` | No ejecutado |

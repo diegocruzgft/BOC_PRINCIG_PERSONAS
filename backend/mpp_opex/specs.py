@@ -217,4 +217,29 @@ OTROS_ING_EGR = ParamSpec(
     supuestos=("S0", "S019-1", "S019-2", "S019-3", "Q-O2-1"),
 )
 
-SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI, COR_SCORE, OTROS_ING_EGR)}
+# --- VIV_021: RO Vivienda (Rentabilidad_objetivo y Cumplimiento_RO); molde `tp` / `ctp` de Libre Inversion. Solo lectura ----
+RO_VIVIENDA = ParamSpec(
+    param_type="ro_vivienda", hu="VIV_021", title="RO Vivienda", sql="RO_VIVIENDA",
+    columns=(
+        _c("Segmento", "segmento", "catalog", catalog="segmentos", key=True, filter=True),
+        _c("Línea", "linea", "catalog", catalog="lineas", key=True, filter=True),
+        _c("Destino", "destino", "catalog", catalog="destinos", key=True, filter=True),
+        _c("Tipo tasa", "tipo_tasa", "catalog", catalog="tipos_tasa", key=True, filter=True),
+        _c("Rango_score_inferior", "rango_score_inferior", "int", lo=D(0), hi=D(1000), key=True, label="Rango score inferior"),
+        _c("Rango_monto_inferior", "rango_monto_inferior", "int", lo=D(0), hi=D(INT64_MAX), key=True, label="Rango monto inferior"),
+        _c("Rango_plazo_inferior", "rango_plazo_inferior", "int", lo=D(0), hi=D(1000), key=True, label="Rango plazo inferior"),
+        _c("Clúster", "cluster", "catalog", catalog="clusters", key=True, filter=True, label="Clúster"),
+        _c("Rango_cluster", "rango_cluster", "catalog", catalog="rangos_cluster", key=True, filter=True, label="Rango clúster"),
+        _c("Rentabilidad_objetivo", "rentabilidad_objetivo", "pct", label="Rentabilidad objetivo", **FRAC_SIGNED),
+        # S021-1: Cumplimiento_RO viaja con la RO (como `ctp` de LI); el ajuste es otro parametro (VIV_022).
+        _c("Cumplimiento_RO", "cumplimiento_ro", "pct", label="Cumplimiento RO", **FRAC_SIGNED),
+    ),
+    # Orden de la HU: Segmento, Linea, Destino, Tipo tasa (alfabetico); Score, Monto, Plazo (numerico); Cluster, Rango (alfabetico)
+    sort=("segmento", "linea", "destino", "tipo_tasa", "rango_score_inferior", "rango_monto_inferior", "rango_plazo_inferior",
+          "cluster", "rango_cluster"),
+    real_files=("CONFIG_JSON_TP y CONFIG_JSON_CTP (o uno nuevo) y registro en param_types_registry.py", "load_*_use_case.py",
+                "parameter-definitions.config.ts", "SP_MERGE_TASAS_RENTABILIDAD_OBJ", "SP_OBTENER_RENTAB_OBJ"),
+    supuestos=("S0", "S021-1", "S021-2", "S021-3", "Q-O2-1", "Q-O2-2"),
+)
+
+SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI, COR_SCORE, OTROS_ING_EGR, RO_VIVIENDA)}

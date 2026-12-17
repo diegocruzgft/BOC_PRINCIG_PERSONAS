@@ -43,3 +43,4 @@ Regenerar tras cambiar un spec: `python3 tools/generar_sql.py && python3 tools/g
 | VIV_016 CoR por PI | `cor_pi_vivienda` | `cor_pi_vivienda_*.xlsx` | `tests/test_viv_016_cor_pi.py` |
 | VIV_015 CoR por Score | `cor_score_vivienda` | `cor_score_vivienda_*.xlsx` | `tests/test_viv_015_cor_score.py` |
 | VIV_019 Otros ingresos y egresos | `otros_ing_egr_vivienda` | `otros_ing_egr_vivienda_*.xlsx` | `tests/test_viv_019_otros_ingresos_egresos.py` |
+| VIV_021 RO Vivienda | `ro_vivienda` | `ro_vivienda_*.xlsx` | `tests/test_viv_021_ro_vivienda.py` |

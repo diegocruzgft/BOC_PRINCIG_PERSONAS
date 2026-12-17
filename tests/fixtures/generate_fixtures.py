@@ -63,6 +63,12 @@ FX = {
     # S019-1 / S019-2: reemplazo total; duplicados solo dentro del archivo. Plazos del catalogo de VIVIENDA.
     "otros_ing_egr_vivienda": dict(seed=19, keys=dict(
         segmento=SEGS, linea=LINS, rango_plazo_inferior=[60, 120, 180], rango_monto_inferior=[0, 50000000])),
+    # S021-3: llave de 9 campos (CA2), sin validar coherencia de rangos.
+    "ro_vivienda": dict(seed=21, keys=dict(
+        segmento=SEGS, linea=LINS, destino=["DESTINO_FICTICIO_1", "DESTINO_FICTICIO_2"], tipo_tasa=["TASA_FICTICIA_FIJA", "TASA_FICTICIA_VARIABLE"],
+        rango_score_inferior=[0, 500], rango_monto_inferior=[0, 50000000], rango_plazo_inferior=[60, 120],
+        cluster=["CLUSTER_FICTICIO_A", "CLUSTER_FICTICIO_B"], rango_cluster=["RANGO_FICTICIO_1", "RANGO_FICTICIO_2"]),
+        values=lambda i, spec: {"rentabilidad_objetivo": round(0.05 + 0.0025 * (i % 20), 4), "cumplimiento_ro": round((i % 30 - 15) * 0.01, 4)}),
 }
 
 

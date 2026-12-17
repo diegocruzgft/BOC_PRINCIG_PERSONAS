@@ -63,3 +63,17 @@ Preguntas abiertas VIV_015: **Q-O2-1** (fracción o puntos). **Q-015-1**: la inc
 | Construcción | «Extender `oie` de LI a VIVIENDA, con Excel y solo lectura»: aquí tipo nuevo `otros_ing_egr_vivienda` | — |
 
 Preguntas abiertas VIV_019: **Q-O2-1** (fracción o puntos). **Q-019-1**: el redondeo (esta HU) frente al rechazo (las demás): ¿se unifica? **Q-019-2**: el SP revalida el rango pero recibe el valor ya redondeado por el caso de uso; si el banco quiere redondear en SQL hay que añadirlo al SP.
+
+## VIV_021 RO Vivienda
+| ID | Supuesto aplicado | Dónde |
+|---|---|---|
+| S0 | Duplicado con los 9 campos de la llave (Segmento - Línea - Destino - Tipo tasa - Rango_score_inferior - Rango_monto_inferior - Rango_plazo_inferior - Clúster - Rango_clúster) | `key_text` |
+| S021-1 | **Cumplimiento_RO (esta HU) y Ajuste_Cumplimiento_RO (VIV_022) son parámetros distintos.** Cumplimiento_RO viaja junto con la RO (como `ctp` de LI); el ajuste es VIV_022 (como `actp`) | spec `RO_VIVIENDA` sin columna de ajuste; prueba `test_s021_1_...` |
+| S021-2 | **Reemplazo total** del parámetro de Vivienda en cada cargue (se descarta «por producto»: no hay campo Producto) | `replace_all`, SP |
+| S021-3 | Sin validación de coherencia entre rangos; solo la llave única (como LI) | prueba `test_s021_3_...` |
+| Tipos | Score y plazo: entero de 0 a 1000; monto: entero ≥ 0 (el plazo no se valida contra PRODUCTO_PLAZOS: la HU solo da 0-1000); Rentabilidad_objetivo y Cumplimiento_RO: -100 % a 100 %, decimal con 4 decimales | `Col` |
+| Orden | Segmento, Línea, Destino, Tipo tasa (alfabético); Score, Monto, Plazo (numérico); Clúster, Rango_clúster (alfabético); todo ascendente | `ParamSpec.sort` |
+| Filtros (CA4) | Solo Segmento, Línea, Destino, Tipo tasa, Clúster y Rango clúster (los numéricos no son filtro en esta HU) | `filter=True` |
+| CA6 | La grilla solo muestra el último cargue; no hay opción de actualizar registros | sin endpoints de edición |
+
+Preguntas abiertas VIV_021: **Q-O2-1** (fracción o puntos), **Q-O2-2** (encabezado «Clúster» con tilde en esta HU y «Cluster» sin tilde en VIV_022). **Q-021-1**: la HU dice «queda solo el último cargue de cada producto incluido en el archivo» pero no hay campo Producto: se resolvió con S021-2 (reemplazo total); falta confirmarlo. **Q-021-2**: los datos de `SP_OBTENER_RENTAB_OBJ` (consulta de la RO por el cálculo) no se tocaron: ¿quién la consume en Vivienda?

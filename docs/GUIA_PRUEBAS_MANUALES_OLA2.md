@@ -56,3 +56,12 @@ TO_096/098/099); archivos de más de 20.000 filas (Blob); volúmenes; validació
 | `_fuera_de_rango` | filas 2 (valor `5`), 3 (plazo `-5`), 4 (`abc`) rechazadas; fila 5 (`12.5%`) válida |
 | Redondeo | un Excel con valor `0.12345` se carga y la grilla muestra `0.1235` (a diferencia de las otras HU, que lo rechazan) |
 | Plazo | plazo `61` (no está en el catálogo VIVIENDA) → «no existe en PRODUCTO_PLAZOS» |
+
+## VIV_021 RO Vivienda (`ro_vivienda`)
+| Caso | Esperado |
+| --- | --- |
+| `_valido` | 36 registros (10, 10, 10, 6); 11 columnas en la grilla; primera fila `SEG_FICTICIO_A / LINEA_FICTICIA_1 / DESTINO_FICTICIO_1 / TASA_FICTICIA_FIJA / 0 / 0 / 60 / CLUSTER_FICTICIO_B / RANGO_FICTICIO_2` |
+| Filtros (solo 6) | segmento `seg_ficticio_c` = 11; línea 2 = 20; destino `destino_ficticio_1` = 18; tipo tasa `variable` = 21; clúster `cluster_ficticio_b` = 18; rango `rango_ficticio_2` = 13; A + destino 1 + clúster B = 5 |
+| `_duplicados` | `... llave SEG_FICTICIO_C - LINEA_FICTICIA_2 - DESTINO_FICTICIO_2 - TASA_FICTICIA_FIJA - 0 - 0 - 120 - CLUSTER_FICTICIO_B - RANGO_FICTICIO_1` (fila 8) |
+| `_fuera_de_rango` | filas 2 (Rentabilidad `5`), 3 (score `-5`), 4 (`abc`) rechazadas; fila 5 (`12.5%`) válida |
+| `_columna_faltante` | «Falta la columna obligatoria 'Cumplimiento_RO'» |
