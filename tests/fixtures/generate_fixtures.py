@@ -50,6 +50,11 @@ FX = {
         segmento=SEGS, linea=LINS, destino=["DESTINO_FICTICIO_1", "DESTINO_FICTICIO_2"],
         tipo_tasa=["TASA_FICTICIA_FIJA", "TASA_FICTICIA_VARIABLE"], cluster=["CLUSTER_FICTICIO_A", "CLUSTER_FICTICIO_B"],
         rango_cluster=["RANGO_FICTICIO_1", "RANGO_FICTICIO_2"])),
+    # S016-1: llave de 6 campos. Subrogacion mezcla el booleano de Excel (True) y el texto "No" para probar ambas formas.
+    "cor_pi_vivienda": dict(seed=16, keys=dict(
+        segmento=SEGS, linea=LINS, rango_monto_inferior=[0, 50000000], rango_pi_inferior=[0.0, 0.05, 0.1],
+        subrogacion=[True, "No"], estado_garantia=["Nuevo", "Usada"]),
+        values=lambda i, spec: {"cor_pi_ea": round(0.01 + 0.0025 * (i % 30), 4)}),
 }
 
 

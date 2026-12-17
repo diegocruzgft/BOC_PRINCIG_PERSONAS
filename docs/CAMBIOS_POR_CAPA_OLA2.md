@@ -26,3 +26,13 @@ Para cambiar un supuesto (columna, rango, orden, nombre de objeto): editar el sp
 Reglas de la HU y dónde se cubren: CA1 último cargue (`get_last_load`); CA2 llave de 6 campos y mensaje S0 (`validate_file`, SP);
 CA3 10 por página; CA4 orden alfabético por los 6 campos y filtros por los mismos campos; CA5 reemplazo total solo si todo valida
 (`replace_all` atómico); CA6 valida estructura e ignora columnas adicionales; rango -100 % a 100 % con 4 decimales (acepta negativos y cero).
+
+## VIV_016 CoR por PI Vivienda (`cor_pi_vivienda`)
+| Capa | Archivo real y cambio | Sandbox | Validación |
+| --- | --- | --- | --- |
+| Front | `parameter-definitions.config.ts`: entrada `COR_PI_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`; catálogos `segments_catalog` y el de estado de garantía/líneas por confirmar) | `front/parameter-definitions.cor-pi-vivienda.snippet.ts` | No compilado |
+| Backend | `CONFIG_JSON_COR_PI_VIVIENDA` (7 columnas), registro en `param_types_registry.py` (molde `corpi`), `VIEWS_BY_PARAM_TYPE` → `VW_COR_PI_VIVIENDA`; porcentaje y booleano ya cubiertos por el motor | spec `COR_PI` | Verificado en memoria |
+| SQL | `TBL_COR_PI_VIVIENDA` (llave de 6 campos con DECIMAL y BIT, CHECK 0..1), `VW_COR_PI_VIVIENDA` (`SUBROGACION DESC` = Sí primero), `SP_MERGE_COR_PI_VIVIENDA`. Se dejan `SP_MERGE_COSTOS_RIESGO_PI` / `VW_COSTOS_RIESGO_PI` (LI) sin tocar | `db/sql/22_viv_016.sql` | No ejecutado |
+
+Cobertura de CA: CA1 último cargue; CA2 llave de 6 campos; CA3 mensaje S0 con la llave; CA4 10 por página y filtros por los campos de la llave;
+CA5 orden; CA6 reemplazo total y estructura (ignora columnas extra); CA7 sin edición ni borrado.

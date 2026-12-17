@@ -29,3 +29,12 @@ lo anterior; 7) `_fuera_de_rango`: rechazado con 3 errores (filas 2, 3 y 4); la 
 Ejecutar `db/sql/*.sql` en SQL Server y probar los `SP_MERGE_*`; correr `function_app.py` con Azure Functions Core Tools
 (`SANDBOX_REPOSITORY=sql`); compilar los snippets Angular en el módulo real; autenticación/roles reales; catálogos reales (TO_094, VIV_002/003/005/006/012,
 TO_096/098/099); archivos de más de 20.000 filas (Blob); volúmenes; validación del negocio de los supuestos (ver `SUPUESTOS_OLA2.md`).
+
+## VIV_016 CoR por PI (`cor_pi_vivienda`)
+| Caso | Esperado |
+| --- | --- |
+| `_valido` | 36 registros (10, 10, 10, 6); primera fila `SEG_FICTICIO_A / LINEA_FICTICIA_1 / 0 / 0 / Sí / Usada`, CoR `0.0375`; el Excel mezcla Subrogación `TRUE` de Excel y texto `No` |
+| Filtros | segmento `seg_ficticio_b` = 12; línea 2 = 21; monto `50000000` = 12; PI `0.05` o `5%` = 10; PI `0` = 13; subrogación `No` = 17, `Sí`/`si` = 19; estado `nuevo` = 19; segmento A + monto 0 + `No` = 2 |
+| `_duplicados` | `... llave SEG_FICTICIO_B - LINEA_FICTICIA_1 - 0 - 0.1 - No - Usada` (fila 8) |
+| `_fuera_de_rango` | filas 2 (CoR `5`), 3 (monto `-5`), 4 (CoR `abc`) rechazadas; fila 5 (`12.5%`) válida |
+| Orden | monto 9 antes que 100 (numérico); PI 0.05 antes que 0.5; Sí antes que No; Nuevo antes que Usada |

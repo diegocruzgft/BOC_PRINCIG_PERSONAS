@@ -153,4 +153,24 @@ CUMPLIMIENTO_RO = ParamSpec(
     supuestos=("S0", "Q-O2-1"),
 )
 
-SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO)}
+# --- VIV_016: CoR por PI Vivienda; molde `corpi` de Libre Inversion. Solo lectura (CA7: sin editar ni eliminar a mano) ---------
+COR_PI = ParamSpec(
+    param_type="cor_pi_vivienda", hu="VIV_016", title="CoR por PI Vivienda", sql="COR_PI_VIVIENDA",
+    columns=(
+        _c("Segmento", "segmento", "catalog", catalog="segmentos", key=True, filter=True),
+        _c("Línea", "linea", "catalog", catalog="lineas", key=True, filter=True),
+        _c("Rango_monto_inferior", "rango_monto_inferior", "int", lo=D(0), hi=D(INT64_MAX), key=True, filter=True,
+           label="Rango monto inferior"),
+        _c("Rango_PI_inferior", "rango_pi_inferior", "pct", key=True, filter=True, label="Rango PI inferior", **FRAC),  # S016-3
+        _c("Subrogación", "subrogacion", "bool", key=True, filter=True),
+        _c("Estado_garantía", "estado_garantia", "catalog", catalog="estados_garantia", key=True, filter=True, label="Estado garantía"),
+        _c("COR_PI_EA", "cor_pi_ea", "pct", label="CoR PI EA", **FRAC),  # S016-3: 4 decimales, decimal de 0 a 1
+    ),
+    # CA5: Segmento, Linea, Monto (numerico), PI (numerico), Subrogacion (de Si a No), Estado garantia (de Nuevo a Usada)
+    sort=("segmento", "linea", "rango_monto_inferior", "rango_pi_inferior", "subrogacion", "estado_garantia"),
+    real_files=("CONFIG_JSON_CORPI (o uno nuevo) y registro en param_types_registry.py", "load_*_use_case.py",
+                "parameter-definitions.config.ts", "SP_MERGE_COSTOS_RIESGO_PI", "VW_COSTOS_RIESGO_PI"),
+    supuestos=("S0", "S016-1", "S016-2", "S016-3", "Q-O2-1"),
+)
+
+SPECS = {s.param_type: s for s in (OPEX_VIVIENDA, CUMPLIMIENTO_RO, COR_PI)}

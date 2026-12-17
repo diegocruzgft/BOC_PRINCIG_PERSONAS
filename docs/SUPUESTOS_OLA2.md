@@ -22,3 +22,16 @@ se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`)
 |---|---|---|---|
 | Q-O2-1 | Los porcentajes ¿se guardan y cargan como fracción (0.125) o como puntos (12.5) como el piloto VIV_018 (`OPEX_EA` de 0 a 100)? El supuesto de la petición («decimal con 4 decimales») y S016-3 / S015-2 («decimal de 0 a 1») se aplicaron como **fracción**; el piloto se dejó **tal cual** (puntos) | todas | `kind='pct'` frente a `'pct_points'` en `specs.py` |
 | Q-O2-2 | Encabezado «Cluster» (sin tilde, VIV_022) frente a «Clúster» (con tilde, VIV_021): se usó el de cada HU tal cual. ¿Deben ser iguales? | 022, 021 | `CONFIG_JSON_<TIPO>` permite cambiarlo sin código |
+
+## VIV_016 CoR por PI Vivienda
+| ID | Supuesto aplicado | Dónde |
+|---|---|---|
+| S0 / S016-1 | XXX = los 6 campos de la llave (Segmento - Línea - Rango_monto_inferior - Rango_PI_inferior - Subrogación - Estado_garantía), separados por « - »; Subrogación se muestra Sí/No y PI como decimal (`0.1`) | `DUP_MESSAGE`, `key_text` |
+| S016-2 | La etiqueta «1NA» del sprint no afecta la construcción | — |
+| S016-3 | `Rango_PI_inferior` y `COR_PI_EA` con 4 decimales, decimal de 0 a 1 | `kind='pct'`, rango 0 a 1 |
+| CA5 | Orden: Segmento, Línea, Monto (numérico), PI (numérico), Subrogación (Sí→No), Estado garantía (Nuevo→Usada; se ordena alfabéticamente, que coincide con Nuevo antes de Usada) | `ParamSpec.sort`; SQL `SUBROGACION DESC` |
+| CA7 | No hay edición ni borrado manual: solo Excel | sin endpoints de edición (prueba) |
+| Filtros | «Filtros por todos los campos de la llave»: texto «contiene»; monto, PI y Sí/No por igualdad (PI acepta `0.05` o `5%`) | `GetParamsUseCase` |
+| Construcción | «Extender `corpi` de LI a VIVIENDA, con Excel y solo lectura»: aquí tipo nuevo `cor_pi_vivienda` (decisión de diseño, ver `PUNTO_TECNICO_OLA2.md`) | — |
+
+Preguntas abiertas VIV_016: **Q-O2-1** (fracción frente a puntos). **Q-016-1**: el orden «de Nuevo a Usada» ¿es alfabético o el del catálogo ESTADO_GARANTÍA (VIV_005)? Hoy coinciden con los datos ficticios.

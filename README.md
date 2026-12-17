@@ -40,3 +40,4 @@ Regenerar tras cambiar un spec: `python3 tools/generar_sql.py && python3 tools/g
 | HU | `paramType` | Excel ficticios (`tests/fixtures/`) | Pruebas |
 | --- | --- | --- | --- |
 | VIV_022 Cumplimiento RO | `cumplimiento_ro_vivienda` | `cumplimiento_ro_vivienda_*.xlsx` | `tests/test_viv_022_cumplimiento_ro.py` |
+| VIV_016 CoR por PI | `cor_pi_vivienda` | `cor_pi_vivienda_*.xlsx` | `tests/test_viv_016_cor_pi.py` |

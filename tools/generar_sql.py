@@ -36,7 +36,7 @@ def check(spec, c):
 def key_expr(c, alias=""):
     col = alias + c.field.upper()
     if c.kind == "bool":
-        return "IIF(%s = 1, 'Sí', 'No')" % col
+        return "IIF(%s = 1, N'Sí', N'No')" % col
     if c.kind in ("pct", "pct_points"):
         return "CONVERT(VARCHAR(20), CAST(%s AS FLOAT))" % col
     return "CAST(%s AS VARCHAR(100))" % col
