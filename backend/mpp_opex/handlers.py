@@ -8,26 +8,52 @@ from email import policy
 
 from . import config
 from .query_use_cases import InvalidRequest
-from .registry import AUDIT_USE_CASES, GET_USE_CASES, LOAD_USE_CASES
+from .registry import AUDIT_USE_CASES, GET_USE_CASES, LOAD_USE_CASES, SAVE_USE_CASES
 
 
-def _param_type(query):
+def _param_type(query, registry=None):
+    registry = LOAD_USE_CASES if registry is None else registry
     pt = query.get("paramType")
-    if pt not in LOAD_USE_CASES:
-        raise InvalidRequest("paramType no soportado: %r (soportado: %s)" % (pt, ", ".join(LOAD_USE_CASES)))
+    if pt not in registry:
+        raise InvalidRequest("paramType no soportado: %r (soportado: %s)" % (pt, ", ".join(registry)))
     return pt
+
+
+def _repo_for(repos, pt):
+    """`repos` es un dict {serviceType: repositorio} o, por compatibilidad con el piloto, un solo repositorio de OPEX Vivienda."""
+    if not isinstance(repos, dict):
+        repos = {config.PARAM_TYPE: repos}
+    if pt not in repos:
+        raise InvalidRequest("No hay repositorio configurado para %r" % pt)
+    return repos[pt]
 
 
 def get_params(repo, query):
     try:
-        return 200, GET_USE_CASES[_param_type(query)](repo).execute(query)
+        pt = _param_type(query, GET_USE_CASES)
+        return 200, GET_USE_CASES[pt](_repo_for(repo, pt)).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
 
 def get_audit(repo, query):
     try:
-        return 200, AUDIT_USE_CASES[_param_type(query)](repo).execute(query)
+        pt = _param_type(query, AUDIT_USE_CASES)
+        return 200, AUDIT_USE_CASES[pt](_repo_for(repo, pt)).execute(query)
+    except InvalidRequest as exc:
+        return 400, {"error": str(exc)}
+
+
+def save_param(repo, query, headers, body):
+    """Guardado manual de un parametro de valor unico (TO_113). Cuerpo JSON {"valor": ...}."""
+    try:
+        pt = _param_type(query, SAVE_USE_CASES)
+        try:
+            doc = json.loads(body.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise InvalidRequest("JSON invalido: se espera {\"valor\": <numero>}")
+        user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
+        return SAVE_USE_CASES[pt](_repo_for(repo, pt)).execute(doc, user)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
@@ -54,6 +80,7 @@ def load_params(repo, query, headers, body):
     """headers: dict con claves en minuscula. El usuario viene de X-Usuario (sandbox; en el real seria Azure AD)."""
     try:
         pt = _param_type(query)
+        repo = _repo_for(repo, pt)
         max_bytes = int(config.env("MAX_UPLOAD_BYTES", str(10 * 1024 * 1024)))
         if len(body) > max_bytes:
             return 413, {"error": "El archivo supera el maximo de %d bytes del sandbox" % max_bytes}

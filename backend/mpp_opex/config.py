@@ -5,6 +5,13 @@ import os
 
 PARAM_TYPE = "opex_vivienda"
 
+# --- TO_113 % disponibilidad de depositos actuales (valor unico con vista del ultimo cargue) ---
+DEPOSITS_PARAM_TYPE = "currentDeposists_percentageAv"  # serviceType real segun molde_parametro_pricing (single-form, LI)
+DEPOSITS_VIEW = "ADMMPP.VW_PORC_DEPOSITOS_ACT_ULTIMO"   # vista nueva del ultimo cargue (nombre PROPUESTO)
+# Que se muestra si el parametro no tiene cargues (la HU no lo define; decision del sandbox, por confirmar con el negocio):
+# no se inventa ningun valor; la API devuelve ultimo_cargue = null y este texto, y el front oculta fecha, usuario y valor.
+DEPOSITS_NO_LOADS_MESSAGE = "Aun no hay cargues registrados para este parametro"
+
 # --- MPP_002 (grilla del lado del servidor). Supuestos S002-1..S002-3: pendientes de validar con el negocio. ---
 PAGE_SIZES = (10, 30, 50)       # MPP_002 criterio 1: paginacion de 10, 30 y 50 registros
 DEFAULT_PAGE_SIZE = 10          # S002-1: tamano por defecto
@@ -55,3 +62,9 @@ def enforce_min_chars_server():
     """Interruptor unico de la validacion de FILTER_MIN_CHARS tambien en el servidor (por defecto apagado: S002-2 habla
     del comportamiento al escribir, es decir del front; el servidor acepta cualquier longitud). 1/true para encender."""
     return env("ENFORCE_FILTER_MIN_CHARS_SERVER", "0").lower() in ("1", "true", "yes")
+
+
+def deposits_validate_range():
+    """TO_113 dice que las validaciones actuales no cambian, pero NO se conocen. Para poder guardar un valor en el sandbox se usa
+    la regla comun de porcentaje (0..100, 4 decimales) como SUSTITUTO; 0 la apaga. Reemplazar por la regla real del banco."""
+    return env("DEPOSITS_VALIDATE_RANGE", "1").lower() in ("1", "true", "yes")

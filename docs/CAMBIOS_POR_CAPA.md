@@ -70,3 +70,33 @@ de `get-params` y de `nested-table` queda **solo documentado**.
 4. Filtros de columnas numéricas: igualdad exacta (piloto) y sin el mínimo de 2 caracteres. ¿Es lo esperado?
 5. ¿Cuál es el volumen real de filas por parámetro y la meta de 3 s se mide con qué datos?
 6. Contrato: ¿hay otros consumidores de `get-params` (otros módulos, reportes) que dependan de la lista completa sin paginar?
+
+---
+
+# HU TO_113 % disponibilidad de depósitos actuales (Ola 1, SF-216) - vista del último cargue
+
+Parámetro existente de valor único (`currentDeposists_percentageAv`, `viewType 'single-form'`, Libre Inversión). La HU: crear una vista del
+último cargue con **fecha, usuario y último valor guardado**; sin criterios de orden; **el funcionamiento y las validaciones actuales no cambian**.
+
+| Capa | Cambio en el sandbox | Cambio a aplicar en el código real | Validación |
+| --- | --- | --- | --- |
+| **SQL** | `db/sql/08_vw_porc_depositos_act_ultimo.sql`: tabla de sandbox `TBL_PORC_DEPOSITOS_ACT_SANDBOX` (valor, usuario, fecha UTC, un registro por cargue) y vista `VW_PORC_DEPOSITOS_ACT_ULTIMO` (`TOP (1)` más reciente) | Crear `ADMMPP.VW_PORC_DEPOSITOS_ACT_ULTIMO` sobre `TBL_PORCENTAJE_DEPOSITOS_ACT` con sus columnas reales de fecha, usuario y valor; o extender `SP_GET_PORC_DEPOSITOS_ACT` si ya devuelve esos datos. No se toca el SP/tabla de guardado | **ESCRITO, NO EJECUTADO**. DDL real **no disponible** |
+| **Backend** | Tipo `currentDeposists_percentageAv` en `registry.py` (`GetLastDepositsUseCase`, puerto `DepositsRepository`, adaptadores memoria y SQL en `adapters/deposits.py`). `get-params` responde `{"ultimo_cargue": {fecha_hora, usuario, valor}}` o, sin cargues, `ultimo_cargue: null` + mensaje configurable. Se agregó `save-param` y un registro de repositorios por tipo (`build_repositories`) solo para poder guardar y probar en el sandbox | Agregar la vista a `GET_PARAMS_SOURCES`/`VIEWS_BY_PARAM_TYPE` para este `serviceType` y devolver los 3 campos; el guardado existente (`save_entity_param_use_case`) no cambia | Casos de uso, HTTP y texto SQL: **VERIFICADO** (`tests/test_to113_depositos.py`). Adaptador SQL real y `function_app.py`: **NO EJECUTADOS** |
+| **Front** | Pestaña del sandbox con la vista (fecha, usuario, último valor) y el mensaje cuando no hay cargues; guardado de prueba | En la entrada `currentDeposists_percentageAv` (`single-form`) mostrar un bloque de solo lectura con los 3 campos devueltos por `get-params`, sin `sortFields` ni paginación; el formulario y sus validaciones no cambian | Sandbox: `node --check` y flujo HTTP; **no se abrió en un navegador**. Angular real: **no compilado** |
+
+## Decisiones y supuestos TO_113
+- **Qué se muestra si no hay cargues (la petición pide definirlo):** no se inventa ningún valor; `ultimo_cargue` es `null`, se muestra el
+  texto `config.DEPOSITS_NO_LOADS_MESSAGE` («Aun no hay cargues registrados para este parametro») y se ocultan fecha, usuario y valor.
+  **Por confirmar con el negocio** (texto y si se prefiere otra presentación). Una sola constante.
+- Fecha y hora en UTC, formato `AAAA-MM-DDThh:mm:ssZ` (misma convención D15 del piloto); si el negocio quiere hora de Colombia se ajusta en el front o en la vista.
+- El valor se muestra como llega (sin redondeo adicional); formato decimal con punto.
+- **Sustituto del sandbox:** como las validaciones reales no se conocen, el guardado de prueba aplica la regla común de porcentaje
+  0..100 con 4 decimales (interruptor `DEPOSITS_VALIDATE_RANGE`, 0 la apaga). No es parte de la HU: en el real no se toca.
+- «Último cargue» = el registro más reciente por fecha/identificador. Si la tabla real no conserva historial (guarda un único valor y lo
+  sobrescribe), la vista devuelve ese valor y su fecha de actualización.
+
+## Preguntas abiertas TO_113
+1. ¿`TBL_PORCENTAJE_DEPOSITOS_ACT` guarda historial o sobrescribe? ¿Qué columnas de fecha y usuario tiene? (hay que verlo con el banco).
+2. ¿Qué se muestra si no hay cargues? (propuesta: mensaje informativo, ver arriba).
+3. ¿Zona horaria de la fecha (UTC o Colombia)?
+4. ¿La vista debe mostrarse junto al formulario o en una pantalla aparte? ¿El usuario es el login o el nombre completo?

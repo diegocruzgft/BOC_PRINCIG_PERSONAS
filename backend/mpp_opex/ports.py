@@ -33,3 +33,15 @@ class OpexViviendaRepository(ABC):
     @abstractmethod
     def get_audit(self, page, page_size):
         """-> (lista de dict, total), mas reciente primero."""
+
+
+class DepositsRepository(ABC):
+    """TO_113: valor unico con historial de cargues (fecha, usuario, valor)."""
+
+    @abstractmethod
+    def save(self, value, user):
+        """Guarda un valor nuevo (cada guardado queda como un cargue). -> {'usuario','fecha_hora','valor'}."""
+
+    @abstractmethod
+    def get_last(self):
+        """-> {'usuario','fecha_hora','valor'} del ultimo cargue, o None si no hay cargues."""

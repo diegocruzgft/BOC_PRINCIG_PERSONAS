@@ -88,3 +88,32 @@ $("cargar").onclick = cargar;
 $("limpiar").onclick = () => { for (const [, id] of FILTROS) $(id).value = ""; page = 1; cargarGrilla(); };
 $("reiniciar").onclick = async () => { await fetch("/sandbox/reset", { method: "POST" }); $("estado").textContent = "Sandbox reiniciado."; page = 1; cargarGrilla(); };
 cargarGrilla();
+
+// ---- TO_113: vista del ultimo cargue del valor unico (sin orden ni paginacion) ----
+const DEP = "paramType=currentDeposists_percentageAv";
+async function cargarDepositos() {
+  const d = await (await fetch("/api/get-params?" + DEP)).json();
+  const tb = $("dep_filas"); tb.replaceChildren();
+  if (d.ultimo_cargue) {
+    const tr = document.createElement("tr");
+    cell(tr, d.ultimo_cargue.fecha_hora); cell(tr, d.ultimo_cargue.usuario); cell(tr, d.ultimo_cargue.valor, "n");
+    tb.appendChild(tr);
+    $("dep_msg").textContent = "";
+  } else {
+    $("dep_msg").textContent = d.mensaje;  // sin cargues: mensaje configurado, sin valor inventado
+  }
+}
+$("dep_guardar").onclick = async () => {
+  const r = await fetch("/api/save-param?" + DEP, { method: "POST", headers: { "Content-Type": "application/json", "X-Usuario": $("dep_usuario").value }, body: JSON.stringify({ valor: $("dep_valor").value }) });
+  const d = await r.json();
+  $("dep_estado").textContent = r.ok ? "Valor guardado." : (d.errores ? d.errores[0].mensaje : d.error);
+  $("dep_estado").className = r.ok ? "ok" : "err";
+  if (r.ok) cargarDepositos();
+};
+
+// ---- pestanas ----
+const TABS = { s_opex: cargarGrilla, s_dep: cargarDepositos };
+for (const b of document.querySelectorAll("#nav button")) b.onclick = () => {
+  for (const id of Object.keys(TABS)) $(id).hidden = id !== b.dataset.tab;
+  TABS[b.dataset.tab]();
+};
