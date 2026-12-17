@@ -61,3 +61,22 @@ Pestaña «% disponibilidad depósitos actuales (TO_113)». Use «Reiniciar sand
 | D5 | API | `curl "http://127.0.0.1:8077/api/get-params?paramType=currentDeposists_percentageAv"` | `{"ultimo_cargue": {"usuario","fecha_hora","valor"}}` (o `null` + `mensaje` sin cargues) |
 
 No se pueden probar aquí: la tabla y el SP reales (`TBL_PORCENTAJE_DEPOSITOS_ACT`, `SP_GET_PORC_DEPOSITOS_ACT`), el formulario Angular real y sus validaciones reales.
+
+---
+
+# Guía de pruebas manuales - HU TO_115 Segmento especial (sandbox)
+
+Pestaña «Segmento especial (TO_115)». Datos ficticios sembrados sin orden: Segmento Zeta, alfa, Álamo, Beta, segmento beta 2, Gamma, Épsilon, delta (8).
+
+| # | Caso | Pasos | Resultado esperado |
+| --- | --- | --- | --- |
+| S1 | Sin Id (criterio 1) | Abrir la pestaña | La grilla tiene una sola columna: Descripción; no aparece «Id Segmento Especial» |
+| S2 | Orden (criterio 2) | Mirar el orden inicial | Álamo, alfa, Beta, delta, Épsilon, Gamma, segmento beta 2, Segmento Zeta (alfabético ascendente, sin distinguir mayúsculas ni tildes); el encabezado muestra ▲ |
+| S3 | Filtro al escribir (criterio 3) | Escribir `b`, luego `be` y esperar | Con `b` no consulta; con `be` consulta tras ~0,3 s y quedan Beta y segmento beta 2 (2 registros); mayúsculas no importan (`BETA` igual) |
+| S4 | Sin resultados | Escribir `zzz` | Grilla vacía, «0 registros»; al borrar el texto vuelven los 8 |
+| S5 | Paginación común | Cambiar el tamaño a 30 y 50 | Siempre una página (8 registros); el orden se mantiene |
+| S6 | Descendente | Pulsar el encabezado Descripción | ▼ y orden inverso (Segmento Zeta primero) |
+| S7 | Lista (selects) | `curl "http://127.0.0.1:8077/api/get-params?paramType=special_segments_catalog"` | 8 elementos con `id` y `descripcion` en el mismo orden alfabético |
+| S8 | API de la grilla | `curl "http://127.0.0.1:8077/api/get-params?paramType=special_segments_admin&descripcion=beta"` | `total` 2 y `hidden_fields: ["id"]` (el Id viaja pero la pantalla no lo muestra) |
+
+No se pueden probar aquí: la vista y el SP reales, la colación de SQL Server, todas las pantallas que consumen la tabla, el Angular real.

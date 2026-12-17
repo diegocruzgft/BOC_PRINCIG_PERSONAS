@@ -45,3 +45,16 @@ class DepositsRepository(ABC):
     @abstractmethod
     def get_last(self):
         """-> {'usuario','fecha_hora','valor'} del ultimo cargue, o None si no hay cargues."""
+
+
+class SpecialSegmentsRepository(ABC):
+    """TO_115: lectura de la tabla administrable Segmento especial (el CRUD existente no cambia y no se reconstruye aqui)."""
+
+    @abstractmethod
+    def query(self, description_filter, req):
+        """Filtro 'contiene' sin distinguir mayusculas sobre Descripcion (None = sin filtro); orden y pagina en la base.
+        -> (lista de {'id','descripcion'}, total)."""
+
+    @abstractmethod
+    def list_all(self):
+        """Lista completa para selects, ordenada por Descripcion ascendente. -> lista de {'id','descripcion'}."""

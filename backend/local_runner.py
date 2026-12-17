@@ -52,8 +52,8 @@ def make_handler(repo):
                 headers = {k.lower(): v for k, v in self.headers.items()}
                 return self._send(*save_param(repo, dict(parse_qsl(u.query)), headers, body))
             if u.path == "/sandbox/reset":
-                resets = [r for r in (repo.values() if isinstance(repo, dict) else [repo]) if hasattr(r, "reset")]
-                for r in resets:
+                resets = {id(r): r for r in (repo.values() if isinstance(repo, dict) else [repo]) if hasattr(r, "reset")}
+                for r in resets.values():
                     r.reset()
                 if resets:
                     return self._send(200, {"ok": True})
@@ -72,7 +72,10 @@ def serve(repo=None, port=None):
         repo = build_repositories()
     elif not isinstance(repo, dict):  # compatibilidad con el piloto: un solo repositorio de OPEX Vivienda
         from mpp_opex.adapters.deposits import InMemoryDepositsRepository
-        repo = {config.PARAM_TYPE: repo, config.DEPOSITS_PARAM_TYPE: InMemoryDepositsRepository()}
+        from mpp_opex.adapters.special_segments import InMemorySpecialSegmentsRepository
+        special = InMemorySpecialSegmentsRepository()
+        repo = {config.PARAM_TYPE: repo, config.DEPOSITS_PARAM_TYPE: InMemoryDepositsRepository(),
+                config.SPECIAL_SEGMENTS_PARAM_TYPE: special, config.SPECIAL_SEGMENTS_CATALOG_TYPE: special}
     return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repo))
 
 

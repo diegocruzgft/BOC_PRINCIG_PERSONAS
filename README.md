@@ -1,8 +1,14 @@
-# BOC_PRINCIG_PERSONAS - HU VIV_018 Parámetro OPEX Vivienda (piloto, SF-216)
+# BOC_PRINCIG_PERSONAS - HU VIV_018 OPEX Vivienda (piloto) + Ola 1: MPP_002, TO_113, TO_115 (SF-216)
 
 > **Versión SANDBOX.** El código real del banco (`load_opex_params_use_case.py`, `parameter-definitions.config.ts`,
 > `TBL/VW_TASAS_OPEX`, `SP_MERGE_TASAS_OPEX`) **no está disponible**: todo lo de este repositorio es código propio de la
 > fábrica construido desde el patrón descrito en Kora. Rama: `feature/SF-216-171226`. Datos 100 % ficticios, sin secretos.
+
+> **Ola 1 (rama `feature/SF-216-171226-ola1`):** MPP_002 (paginación 10/30/50, orden y filtro del lado del servidor, `backend/mpp_opex/paging.py`),
+> TO_113 (vista del último cargue del % de depósitos actuales) y TO_115 (Segmento especial: sin Id, orden y filtro por Descripción).
+> Supuestos S0, S002-1 a S002-5 pendientes de validar con el negocio. Cambios y preguntas abiertas por HU en `docs/CAMBIOS_POR_CAPA.md`;
+> pruebas manuales en `docs/GUIA_PRUEBAS_MANUALES.md`. Endpoints nuevos del runner: `save-param` (solo sandbox) y los tipos
+> `currentDeposists_percentageAv`, `special_segments_admin`, `special_segments_catalog` en `get-params`.
 
 ## Qué hay
 | Carpeta | Contenido | ¿Se ejecutó aquí? |
@@ -13,7 +19,7 @@
 | `backend/local_runner.py` | Mismos 3 endpoints con `http.server` + sirve la pantalla del sandbox | Sí |
 | `front/*.snippet.ts` | Entrada Angular real (**no compilada**) | No |
 | `front/sandbox/` | Pantalla HTML+JS del sandbox (**no es el módulo real**) | Sintaxis JS verificada; flujo por HTTP verificado |
-| `tests/` | 60 pruebas `unittest`, generador y 6 Excel de prueba | Sí |
+| `tests/` | 70 pruebas `unittest`, generador y 6 Excel de prueba | Sí |
 | `docs/` | Guía de pruebas manuales, cambios por capa, punto técnico | - |
 
 ## Usar el sandbox (solo Python 3 estándar; no instala nada)

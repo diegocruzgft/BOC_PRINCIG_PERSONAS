@@ -100,3 +100,31 @@ Parámetro existente de valor único (`currentDeposists_percentageAv`, `viewType
 2. ¿Qué se muestra si no hay cargues? (propuesta: mensaje informativo, ver arriba).
 3. ¿Zona horaria de la fecha (UTC o Colombia)?
 4. ¿La vista debe mostrarse junto al formulario o en una pantalla aparte? ¿El usuario es el login o el nombre completo?
+
+---
+
+# HU TO_115 Segmento especial, tabla administrable (Ola 1, SF-216) - ajuste de configuración
+
+Tabla administrable existente (`administration/config`; backend `SP_CRUD_SEGMENTOS_ESPECIALES` y `VW_ITEMS_SEGMENTOS_ESPECIALES`). Criterios:
+(1) quitar de la grilla «Id Segmento Especial»; (2) ordenar la grilla y las listas por **Descripción** alfabético ascendente; (3) filtro por
+Descripción que filtra la grilla mientras se escribe. El CRUD existente no cambia y no se reconstruyó.
+
+| Capa | Cambio en el sandbox | Cambio a aplicar en el código real | Validación |
+| --- | --- | --- | --- |
+| **SQL** | `db/sql/09_vw_items_segmentos_especiales.sql`: tabla ficticia `SEGMENTOS_ESPECIALES` y vista `VW_ITEMS_SEGMENTOS_ESPECIALES` ordenada por Descripción, Id y Descripción | Ajustar `ORDER BY DESCRIPCION ASC` (con desempate por Id) en `VW_ITEMS_SEGMENTOS_ESPECIALES` y en la rama de lectura de `SP_CRUD_SEGMENTOS_ESPECIALES` (la que alimenta grilla y listas). El Id **no se quita de la vista** (lo usan edición y listas) | **ESCRITO, NO EJECUTADO**. DDL real **no disponible** |
+| **Backend** | Tipos `special_segments_admin` (grilla: `GetSpecialSegmentsUseCase`, filtro `descripcion`, paginación/orden de MPP_002, `hidden_fields:["id"]`) y `special_segments_catalog` (lista completa ordenada), puerto `SpecialSegmentsRepository`, adaptadores memoria y SQL (`adapters/special_segments.py`) | Si la consulta ya usa la vista, basta el `ORDER BY` de la vista y MPP_002 (filtro `descripcion`, `OFFSET/FETCH`). Verificar que **todas** las listas que consumen la tabla (`VIEWS_BY_PARAM_TYPE_CATALOGS`) usen el mismo orden | Casos de uso, HTTP y texto SQL: **VERIFICADO** (`tests/test_to115_segmento_especial.py`). SQL real y `function_app.py`: **NO EJECUTADOS** |
+| **Front** | Pestaña del sandbox: solo la columna Descripción (el Id no se dibuja), filtro con 300 ms / 2 caracteres, tamaño de página, orden ▲/▼ | `front/parameter-definitions.ola1.snippet.ts`: en la entrada de «Segmento especial» quitar `id` de `columns`, `sortFields: [{descripcion, asc}]`, columna filtrable; los selects que usan la tabla toman la lista ya ordenada | Sandbox: `node --check` y flujo HTTP; **no se abrió en un navegador**. Angular real: **no compilado** |
+
+## Decisiones y supuestos TO_115
+- «Filtro sensible a la escritura» se interpretó como **filtro que reacciona mientras se escribe** (no como distinción de mayúsculas): texto
+  «contiene», **sin distinguir mayúsculas**, con el comportamiento común de MPP_002 (300 ms y desde 2 caracteres, S002-2). **Por confirmar.**
+- Alfabético = sin distinguir mayúsculas ni tildes en el sandbox (aproxima una colación española); en el real manda la colación de la base. **Por confirmar.**
+- Los nombres de `serviceType` (`special_segments_admin`, `special_segments_catalog`) son propuestos; los reales no están en Kora.
+- Se asume que la tabla solo tiene Id y Descripción en la grilla (la HU solo nombra esos dos campos); si hay más columnas, no cambian.
+- El «orden en listas» se implementó como una lista completa sin paginar (`special_segments_catalog`).
+
+## Preguntas abiertas TO_115
+1. ¿«Sensible a la escritura» = filtrar al teclear (supuesto) o distinguir mayúsculas/minúsculas?
+2. ¿Qué otras pantallas o listas consumen esta tabla y deben quedar ordenadas por Descripción? (se identifican con el código real)
+3. ¿La colación real ordena tildes y mayúsculas como se espera (por ejemplo «Álamo» junto a «Alamo»)?
+4. ¿Hay más columnas en la grilla además del Id y la Descripción?

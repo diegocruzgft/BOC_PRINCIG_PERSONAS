@@ -12,6 +12,12 @@ DEPOSITS_VIEW = "ADMMPP.VW_PORC_DEPOSITOS_ACT_ULTIMO"   # vista nueva del ultimo
 # no se inventa ningun valor; la API devuelve ultimo_cargue = null y este texto, y el front oculta fecha, usuario y valor.
 DEPOSITS_NO_LOADS_MESSAGE = "Aun no hay cargues registrados para este parametro"
 
+# --- TO_115 Segmento especial (tabla administrable). Nombres de serviceType PROPUESTOS (los reales no estan en Kora). ---
+SPECIAL_SEGMENTS_PARAM_TYPE = "special_segments_admin"        # grilla de la tabla administrable
+SPECIAL_SEGMENTS_CATALOG_TYPE = "special_segments_catalog"    # lista (select) alimentada por la misma tabla
+SPECIAL_SEGMENTS_VIEW = "ADMMPP.VW_ITEMS_SEGMENTOS_ESPECIALES"  # vista real nombrada en la HU; estructura aqui PROPUESTA
+HIDDEN_GRID_FIELDS = {SPECIAL_SEGMENTS_PARAM_TYPE: ["id"]}   # criterio 1: el Id Segmento Especial no se muestra en la grilla
+
 # --- MPP_002 (grilla del lado del servidor). Supuestos S002-1..S002-3: pendientes de validar con el negocio. ---
 PAGE_SIZES = (10, 30, 50)       # MPP_002 criterio 1: paginacion de 10, 30 y 50 registros
 DEFAULT_PAGE_SIZE = 10          # S002-1: tamano por defecto

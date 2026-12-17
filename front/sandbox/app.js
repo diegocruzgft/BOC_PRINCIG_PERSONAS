@@ -111,8 +111,29 @@ $("dep_guardar").onclick = async () => {
   if (r.ok) cargarDepositos();
 };
 
+// ---- TO_115: Segmento especial (sin Id, orden por Descripcion, filtro al escribir) ----
+let segPage = 1, segPages = 1, segDir = "asc", segTimer = null;
+async function cargarSegmentos() {
+  const p = new URLSearchParams({ paramType: "special_segments_admin", page: segPage, size: $("seg_size").value, sort: "descripcion", dir: segDir });
+  const f = $("seg_f").value.trim();
+  if (f.length >= MIN_CHARS) p.set("descripcion", f);   // S002-2: un solo caracter no consulta
+  const d = await (await fetch("/api/get-params?" + p)).json();
+  const tb = $("seg_filas"); tb.replaceChildren();
+  // d.hidden_fields = ["id"]: el Id viaja en la respuesta pero NO se dibuja (criterio 1)
+  for (const i of d.items) { const tr = document.createElement("tr"); cell(tr, i.descripcion); tb.appendChild(tr); }
+  segPages = d.total_pages;
+  $("seg_pag").textContent = `Página ${d.page} de ${d.total_pages} (${d.total} registros)`;
+  const box = $("seg_pager"); box.replaceChildren();
+  for (let n = 1; n <= segPages; n++) { const b = document.createElement("button"); b.textContent = String(n); if (n === d.page) b.className = "cur"; b.onclick = () => { segPage = n; cargarSegmentos(); }; box.appendChild(b); }
+  document.querySelector("th[data-segsort]").textContent = "Descripción" + (segDir === "asc" ? " ▲" : " ▼");
+}
+$("seg_size").value = String(DEFAULT_SIZE);
+$("seg_size").onchange = () => { segPage = 1; cargarSegmentos(); };
+$("seg_f").oninput = () => { clearTimeout(segTimer); segTimer = setTimeout(() => { segPage = 1; cargarSegmentos(); }, DEBOUNCE_MS); };
+document.querySelector("th[data-segsort]").onclick = () => { segDir = segDir === "asc" ? "desc" : "asc"; segPage = 1; cargarSegmentos(); };
+
 // ---- pestanas ----
-const TABS = { s_opex: cargarGrilla, s_dep: cargarDepositos };
+const TABS = { s_opex: cargarGrilla, s_dep: cargarDepositos, s_seg: cargarSegmentos };
 for (const b of document.querySelectorAll("#nav button")) b.onclick = () => {
   for (const id of Object.keys(TABS)) $(id).hidden = id !== b.dataset.tab;
   TABS[b.dataset.tab]();
