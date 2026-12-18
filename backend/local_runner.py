@@ -1,4 +1,4 @@
-"""Runner local (http.server, solo libreria estandar) que expone los mismos 3 endpoints sobre los mismos casos de uso,
+"""Runner local (http.server, solo libreria estandar) que expone los mismos 3 endpoints sobre los mismos controladores y casos de uso,
 para usar el sandbox sin Azure Functions Core Tools. Sirve tambien la pantalla front/sandbox.
 Uso: python3 backend/local_runner.py   (puerto RUNNER_PORT, 8077 por defecto; solo 127.0.0.1)
 Extra solo del sandbox: POST /sandbox/reset borra datos y auditoria (solo con repositorio en memoria)."""
@@ -10,9 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mpp_opex import config  # noqa: E402
-from mpp_opex.handlers import get_audit, get_params, load_params  # noqa: E402
-from mpp_opex.registry import build_repository  # noqa: E402
+import config  # noqa: E402
+from api.opex_home_loan_controller import get_audit, get_params, load_params  # noqa: E402
+from dependencies import build_repository  # noqa: E402
 from mpp_admin import handlers as admin  # noqa: E402  (tablas administrables: TO_100, VIV_023)
 from mpp_admin.registry import build_repositories as build_admin_repositories  # noqa: E402
 

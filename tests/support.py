@@ -7,8 +7,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from mpp_opex.adapters.in_memory import InMemoryOpexViviendaRepository  # noqa: E402
-from mpp_opex.load_opex_vivienda_use_case import LoadOpexViviendaUseCase  # noqa: E402
+from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository  # noqa: E402
+from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase  # noqa: E402
 from xlsx_writer import build_xlsx  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
@@ -29,7 +29,7 @@ def fixture(name):
 
 
 def load(repo, data, user="ana.ficticia", name="t.xlsx"):
-    return LoadOpexViviendaUseCase(repo).execute(data, name, user)
+    return LoadOpexHomeLoanParamsUseCase(repo).execute(data, name, user)
 
 
 def codes(result):
@@ -37,4 +37,4 @@ def codes(result):
 
 
 def snapshot(repo):
-    return repo.query({}, 1, 10000)[0]
+    return repo.get_all({}, 1, 10000)[0]
