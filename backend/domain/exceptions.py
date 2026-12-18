@@ -7,3 +7,7 @@ class RepositoryError(Exception):
 
 class InvalidRequest(Exception):
     """Solicitud mal formada (parametros, archivo); la API la traduce a HTTP 400."""
+
+
+class Forbidden(Exception):
+    """El rol del usuario no esta autorizado para la operacion; la API la traduce a HTTP 403."""
