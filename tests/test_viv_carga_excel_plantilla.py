@@ -3,7 +3,6 @@ Viv*Repository, caso de uso LoadViv*UseCase y script de TBL_CONF_GRID. Una sola 
 El repositorio usa el doble en memoria del acceso a datos (in_memory_viv_bulk_db), que reproduce el SP con su mismo contrato ok/message."""
 import glob
 import json
-import math
 import os
 import re
 import unittest
