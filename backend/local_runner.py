@@ -1,7 +1,7 @@
-"""Runner local (http.server, solo libreria estandar) que expone los mismos 3 endpoints sobre los mismos controladores y casos de uso,
+"""Runner local (http.server, solo libreria estandar) que expone los mismos 2 endpoints sobre los mismos controladores y casos de uso,
 para usar el sandbox sin Azure Functions Core Tools. Sirve tambien la pantalla front/sandbox.
 Uso: python3 backend/local_runner.py   (puerto RUNNER_PORT, 8077 por defecto; solo 127.0.0.1)
-Extra solo del sandbox: POST /sandbox/reset borra datos y auditoria (solo con repositorio en memoria)."""
+Extra solo del sandbox: POST /sandbox/reset borra los datos (solo con repositorio en memoria)."""
 import json
 import mimetypes
 import os
@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
-from api.opex_home_loan_controller import get_audit, get_params, load_params  # noqa: E402
+from api.viv_opex_controller import get_params, load_params  # noqa: E402
 from dependencies import build_repository  # noqa: E402
 from api import admin_params_controller as admin  # noqa: E402  (tablas administrables: TO_100, VIV_023)
 from dependencies import build_admin_repositories  # noqa: E402
@@ -57,8 +57,6 @@ def make_handler(repo, admin_repos=None):
             q = dict(parse_qsl(u.query))
             if u.path == "/api/get-params":
                 return self._send(*get_params(repo, q))
-            if u.path == "/api/get-audit":
-                return self._send(*get_audit(repo, q))
             name = "index.html" if u.path == "/" else os.path.basename(u.path)
             path = os.path.join(STATIC, name)
             if os.path.isfile(path):

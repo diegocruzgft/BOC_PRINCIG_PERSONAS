@@ -22,26 +22,13 @@ CONFIG_JSON_OPEX_VIVIENDA = _load_config()
 # Vista de la grilla por tipo de parametro (patron VIEWS_BY_PARAM_TYPE del backend real)
 VIEWS_BY_PARAM_TYPE = {PARAM_TYPE: "ADMMPP_PR.VW_VIV_TASAS_OPEX"}
 
-# Campos de la llave y nombre interno de cada columna del Excel
-KEY_FIELDS = ("segmento", "linea", "rango_plazo_inferior", "rango_monto_inferior")
-COLUMN_TO_FIELD = dict(zip(CONFIG_JSON_OPEX_VIVIENDA["VALID_COLUMNS"],
-                           ("segmento", "linea", "rango_plazo_inferior", "rango_monto_inferior", "opex_ea")))
-
-
 def env(name, default=None):
     return os.environ.get(name, default)
 
 
 def producto_vivienda():
-    return env("PRODUCTO_VIVIENDA", "VIVIENDA")  # codigo de producto contra el que se valida el plazo
+    return env("PRODUCTO_VIVIENDA", "VIVIENDA")  # solo para el doble en memoria del SP: descripcion del producto de Vivienda (TBL_PRODUCTOS, NUM_ID_PRODUCTO = 3 en el SQL) que se usa cuando @items_json no trae Producto
 
-
-def opex_max_decimals():
-    return int(env("OPEX_EA_MAX_DECIMALS", "4"))  # NO_DEFINIDO D13: 4 decimales segun regla comun de Kora
-
-
-def max_errors():
-    return int(env("MAX_ERRORS_REPORTED", "100"))
 
 
 # ---------------------------------------------------------------------------------------------------------------------

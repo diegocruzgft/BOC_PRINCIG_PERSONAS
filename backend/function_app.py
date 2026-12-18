@@ -3,11 +3,11 @@ Registra los blueprints del parametro OPEX Vivienda y de las tablas administrabl
 (segun Kora); aqui igual, sin autenticacion propia: NO exponer fuera de un ambiente de pruebas."""
 import azure.functions as func
 
-from api import admin_params_blueprint, opex_home_loan_blueprint
+from api import admin_params_blueprint, viv_opex_blueprint
 from dependencies import build_admin_repositories, build_repository
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
-opex_home_loan_blueprint.init(build_repository())
-app.register_functions(opex_home_loan_blueprint.bp)
+viv_opex_blueprint.init(build_repository())
+app.register_functions(viv_opex_blueprint.bp)
 admin_params_blueprint.init(build_admin_repositories())  # tablas administrables (TO_100, VIV_023)
 app.register_functions(admin_params_blueprint.bp)
