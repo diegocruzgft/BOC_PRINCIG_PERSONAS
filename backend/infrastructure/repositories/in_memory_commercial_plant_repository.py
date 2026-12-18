@@ -1,10 +1,12 @@
 """Doble de pruebas del CommercialPlantRepository: base simulada en memoria del sandbox local y de las pruebas. Misma interfaz que
-commercial_plant_repository.py (no es una capa nueva). merge() ejecuta el doble del SP (in_memory_sp_merge_planta_comercial.py): mismos
+commercial_plant_repository.py (no es una capa nueva). bulk_upsert() ejecuta el doble del SP (in_memory_sp_merge_planta_comercial.py): mismos
 pasos, mensajes y contrato que el SQL. La tabla se reemplaza de una vez y solo si el SP devuelve ok (atomico)."""
+import json
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
 
+import config
 from domain.entities.parameters_administration.commercial_plant import CommercialPlant
 from domain.exceptions import RepositoryError
 from infrastructure.repositories import in_memory_sp_merge_planta_comercial as sp
@@ -28,10 +30,17 @@ class InMemoryCommercialPlantRepository(CommercialPlantRepository):
         with self._lock:
             self._data = []
 
-    def merge(self, items_json, truncate):
+    def get_columns_excel(self, str_id):
+        """Doble de ADMMPP.TBL_CONF_GRID: las columnas de la HU (config.CONFIG_JSON_COMMERCIAL_PLANT), igual que el script
+        db/sql_ola4/14_conf_grid_ola4.sql. Falla con ValueError si el STR_ID no es el de la HU, como el repositorio SQL."""
+        if str_id.strip().upper() != config.GRID_ID_COMMERCIAL_PLANT.upper():
+            raise ValueError(f"No existe configuración de columnas Excel para '{str_id.strip().upper()}'.")
+        return list(config.CONFIG_JSON_COMMERCIAL_PLANT["VALID_COLUMNS"])
+
+    def bulk_upsert(self, items, batch_size=500):
         with self._lock:
             table = [{a: getattr(r, a) for a in _TABLE_ATTRS} for r in self._data]
-            result, new = sp.run(items_json, truncate, table=table, now=self.clock())
+            result, new = sp.run(json.dumps(items, ensure_ascii=False), True, table=table, now=self.clock())
             result.registros_anteriores = len(self._data)
             if not result.ok:
                 return result

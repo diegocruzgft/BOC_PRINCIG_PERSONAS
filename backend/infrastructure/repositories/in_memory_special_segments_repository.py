@@ -1,7 +1,8 @@
 """Doble de pruebas del SpecialSegmentsRepository: base simulada en memoria del sandbox local y de las pruebas. Misma interfaz que
 specialSegments_repository.py (no es una capa nueva). Catalogos FICTICIOS iguales a db/sql_ola4/10_apoyo_ola4.sql y 01_tablas_apoyo.sql.
-merge() ejecuta el doble del SP (in_memory_sp_merge_tasas_seg_especiales.py): mismos pasos, mensajes y contrato que el SQL. La tabla se
+bulk_upsert() ejecuta el doble del SP (in_memory_sp_merge_tasas_seg_especiales.py): mismos pasos, mensajes y contrato que el SQL. La tabla se
 reemplaza de una vez y solo si el SP devuelve ok (atomico)."""
+import json
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -37,11 +38,18 @@ class InMemorySpecialSegmentsRepository(SpecialSegmentsRepository):
         with self._lock:
             self._data = []
 
-    def merge(self, items_json, truncate):
+    def get_columns_excel(self, str_id):
+        """Doble de ADMMPP.TBL_CONF_GRID: las columnas de la HU (config.CONFIG_JSON_SPECIAL_SEGMENTS), igual que el script
+        db/sql_ola4/14_conf_grid_ola4.sql. Falla con ValueError si el STR_ID no es el de la HU, como el repositorio SQL."""
+        if str_id.strip().upper() != config.GRID_ID_SPECIAL_SEGMENTS.upper():
+            raise ValueError(f"No existe configuración de columnas Excel para '{str_id.strip().upper()}'.")
+        return list(config.CONFIG_JSON_SPECIAL_SEGMENTS["VALID_COLUMNS"])
+
+    def bulk_upsert(self, items, batch_size=500):
         with self._lock:
             table = [{a: getattr(r, a) for a in _TABLE_ATTRS} for r in self._data]
             c = self.catalogs
-            result, new = sp.run(items_json, truncate, segmentos_especiales=c.segmentos_especiales, segmentos=c.segmentos,
+            result, new = sp.run(json.dumps(items, ensure_ascii=False), True, segmentos_especiales=c.segmentos_especiales, segmentos=c.segmentos,
                                  destinos=c.destinos, table=table, now=self.clock())
             result.registros_anteriores = len(self._data)
             if not result.ok:

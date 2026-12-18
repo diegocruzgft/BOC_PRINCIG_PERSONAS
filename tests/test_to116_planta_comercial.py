@@ -52,14 +52,18 @@ class LoadTest(unittest.TestCase):
         self.assertTrue(self.load([s.pc_row(1001), s.pc_row(1002)]).ok)
         self.assertEqual(s.snapshot(self.repo, PT)[0]["codigo"], "1001")
 
-    def test_codigo_vacio_y_campos_obligatorios_los_valida_el_sp(self):
-        for row in (s.pc_row(None), s.pc_row(zona=None), s.pc_row(usuario=None)):
+    def test_codigo_vacio_y_campos_obligatorios_los_valida_la_entidad(self):
+        for row, field, column in ((s.pc_row(None), "codigo", "CÓDIGO DEL COMERCIAL"), (s.pc_row(zona=None), "zona_comercial", "ZONA COMERCIAL"),
+                                    (s.pc_row(usuario=None), "usuario_comercial_originador", "USUARIO COMERCIAL ORIGINADOR")):
             r = self.load([row])
-            self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
+            self.assertEqual((s.codes(r), r.errors[0]["mensaje"], r.errors[0]["columna"]),
+                             (["VALIDATION_ERROR"], f"Error en la fila 2: El campo '{field}' es obligatorio.", column))
 
     def test_codigo_vacio_no_se_toma_como_duplicado(self):
         r = self.load([s.pc_row(None), s.pc_row(None, "x")])
-        self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
+        self.assertEqual([e["mensaje"] for e in r.errors], ["Error en la fila 2: El campo 'codigo' es obligatorio.",
+                                                            "Error en la fila 3: El campo 'codigo' es obligatorio."])
+        self.assertNotIn("LLAVE_DUPLICADA", s.codes(r))
 
     def test_orden_de_los_pasos_del_sp(self):
         run = lambda items, truncate=True, table=(): sp.run(json.dumps(items) if not isinstance(items, str) else items, truncate,

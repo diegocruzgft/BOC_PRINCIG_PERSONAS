@@ -73,15 +73,19 @@ class LoadTest(unittest.TestCase):
         self.repo[PT].catalogs.destinos.append("DESTINO_NUEVO")
         self.assertTrue(self.load([s.sse_row(d="DESTINO_NUEVO")]).ok)
 
-    def test_campo_obligatorio_lo_valida_el_sp(self):
-        r = self.load([s.sse_row(estado=None)])
-        self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
+    def test_campo_obligatorio_lo_valida_la_entidad_con_el_numero_de_fila(self):
+        # la entidad rechaza antes del SP; el SP sigue validando los obligatorios (ver test_orden_de_los_pasos_del_sp)
+        r = self.load([s.sse_row(), s.sse_row(estado=None)])
+        self.assertEqual(s.codes(r), ["VALIDATION_ERROR"])
+        self.assertEqual((r.errors[0]["mensaje"], r.errors[0]["fila"], r.errors[0]["columna"]),
+                         ("Error en la fila 3: El campo 'estado' es obligatorio.", 3, "ESTADO"))
 
-    def test_tasa_invalida_o_negativa(self):
-        r = self.load([s.sse_row(tasa="abc")])
-        self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
-        r = self.load([s.sse_row(tasa=-1)])
-        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_TASA)
+    def test_tasa_invalida_o_negativa_la_valida_la_entidad(self):
+        for tasa in ("abc", -1, "-0,5"):
+            r = self.load([s.sse_row(tasa=tasa)])
+            self.assertEqual((s.codes(r), r.errors[0]["mensaje"]),
+                             (["VALIDATION_ERROR"], "Error en la fila 2: El campo 'tasa_especial_mv' debe ser un número mayor o igual a cero."), tasa)
+            self.assertEqual(r.errors[0]["columna"], "TASA ESPECIAL MV")
 
     def test_tasa_acepta_porcentaje_y_coma_sin_convertir(self):
         r = self.load([s.sse_row(tasa="1.5%"), s.sse_row(tasa="2,25", d="DESTINO_FICTICIO_2")])

@@ -12,6 +12,7 @@ from application.use_cases.get_special_segments_use_case import GetSpecialSegmen
 from application.use_cases.load_commercial_plant_use_case import LoadCommercialPlantUseCase
 from application.use_cases.load_special_segments_use_case import LoadSpecialSegmentsUseCase
 from domain.exceptions import Forbidden, InvalidRequest
+from utils.errors import AppError
 
 # Tipo de parametro (?paramType=) -> caso de uso. En el real, el equivalente es el registro de tipos del backend.
 LOAD_USE_CASES = {config.SPECIAL_SEGMENTS: LoadSpecialSegmentsUseCase, config.COMMERCIAL_PLANT: LoadCommercialPlantUseCase}
@@ -46,7 +47,10 @@ def load_params(repos, query, headers, body):
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
     user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
-    result = LOAD_USE_CASES[pt](repos[pt], repos["file_load_control"]).execute(data, name, user)
+    try:
+        result = LOAD_USE_CASES[pt](repos[pt], repos["file_load_control"]).execute(data, name, user)
+    except AppError as exc:  # entrada requerida (BAD_REQUEST) o configuracion del caso (CONFIG_ERROR)
+        return (400 if exc.code == "BAD_REQUEST" else 500), {"error": exc.message, "codigo": exc.code}
     return (200 if result.ok else 422), result.to_dict()
 
 

@@ -61,6 +61,7 @@ CONFIG_JSON_SPECIAL_SEGMENTS = _load_json_config("CONFIG_JSON_SPECIAL_SEGMENTS",
     "SEGMENTO ESPECIAL", "SEGMENTO", "DESTINO", "SEGURO CUOTA PROTEGIDA", "SEGURO VIVE LA VIDA", "TASA ESPECIAL MV",
     "FECHA VIGENCIA", "ESTADO"]})
 SPECIAL_SEGMENTS_NAME = "Tasas segmentos especiales"
+GRID_ID_SPECIAL_SEGMENTS = "tasas_seg_especiales"   # STR_ID en ADMMPP.TBL_CONF_GRID (db/sql_ola4/14_conf_grid_ola4.sql)
 SPECIAL_SEGMENTS_FIELDS = ("segmento_especial", "segmento", "destino", "seguro_cuota_protegida", "seguro_vive_la_vida",
                            "tasa_especial_mv", "fecha_vigencia", "estado")
 # criterio 4: orden (ascendente) y filtro por estos 5 campos
@@ -70,6 +71,7 @@ SPECIAL_SEGMENTS_SORT_FIELDS = ("segmento_especial", "segmento", "destino", "seg
 CONFIG_JSON_COMMERCIAL_PLANT = _load_json_config("CONFIG_JSON_COMMERCIAL_PLANT", {"VALID_COLUMNS": [
     "CÓDIGO DEL COMERCIAL", "USUARIO COMERCIAL ORIGINADOR", "ZONA COMERCIAL"]})
 COMMERCIAL_PLANT_NAME = "Planta comercial personas"
+GRID_ID_COMMERCIAL_PLANT = "planta_comercial"   # STR_ID en ADMMPP.TBL_CONF_GRID (db/sql_ola4/14_conf_grid_ola4.sql)
 COMMERCIAL_PLANT_FIELDS = ("codigo", "usuario_comercial_originador", "zona_comercial")
 
 VIEWS_BY_PARAM_TYPE[SPECIAL_SEGMENTS] = "ADMMPP_PR.VW_TASAS_SEG_ESPECIALES"   # sandbox; real: VW_DETALLES_SEGMENTOS_ESPEC

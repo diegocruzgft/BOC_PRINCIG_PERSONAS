@@ -1,38 +1,29 @@
 """Caso de uso de cargue masivo de Planta comercial (HU TO_116). Patron de load_commercial_plant_use_case.py del real (codigo no
-disponible: este es codigo propio del sandbox). Aqui vive SOLO lo que el SP no cubre: la estructura del Excel (ilegible, vacio,
-columnas faltantes o duplicadas, sin registros) y la conversion de celdas a texto. El rechazo de Codigo duplicado (criterio 1, S116-1:
-sin mayusculas ni espacios, cargue completo) lo hace el SP existente SP_INSERT_PLANTA_COMERCIAL con su mensaje real, que se devuelve
-tal cual: ya NO se valida aqui (sin duplicar la regla). Sin SQL, sin Azure Functions."""
-import json
+disponible: este es codigo propio del sandbox) con el orden de la plantilla de cargue: entrada requerida -> columnas de
+ADMMPP.TBL_CONF_GRID (GRID_ID) -> leer el Excel y validar su estructura (utils.parameters_helpers.read_table: ilegible, vacio, columnas
+faltantes o duplicadas, sin registros) -> una entidad PlantaComercial por fila (error "Error en la fila N: ...") -> repositorio.bulk_upsert.
+El rechazo de Codigo duplicado (criterio 1, S116-1: sin mayusculas ni espacios, cargue completo) lo hace el SP existente
+SP_INSERT_PLANTA_COMERCIAL con su mensaje real, que se devuelve tal cual: no se valida aqui (sin duplicar la regla).
+Sin SQL, sin Azure Functions. Sin columnas de porcentaje: no se usa parse_percent."""
 import logging
 from datetime import datetime, timezone
 
 import config
 from domain.entities.parameters_administration.file_load_control import FileLoadControl
+from domain.entities.parameters_administration.planta_comercial import PlantaComercial
 from domain.exceptions import RepositoryError
 from infrastructure.repositories.commercial_plant_repository import CommercialPlantRepository
 from infrastructure.repositories.file_load_control_repository import FileLoadControlRepository
-from utils.parameters_helpers import LoadResult, cell_text, err, iso, read_table
+from utils.errors import AppError
+from utils.parameters_helpers import LoadResult, cap_errors, cell_text, err, iso, read_table
 
 log = logging.getLogger(__name__)
+GRID_ID = config.GRID_ID_COMMERCIAL_PLANT  # STR_ID en ADMMPP.TBL_CONF_GRID
 # Mensaje REAL del SP existente SP_INSERT_PLANTA_COMERCIAL (Kora). Solo sirve para clasificar el codigo de error; el texto que ve el
 # usuario es el que devuelve el SP. tests/test_sp_contract.py comprueba que coincide con el SQL del sandbox.
 SP_DUPLICATE_MESSAGE = "El archivo contiene códigos comerciales duplicados."
-_JSON_KEYS = ("Codigo", "UsuarioComercialOriginador", "ZonaComercial")  # en el orden de las columnas del Excel (S116-2)
-
-
-def read_items(data, user, processed_at):
-    """bytes xlsx -> (items para @items_json, errores de estructura)."""
-    cols = config.CONFIG_JSON_COMMERCIAL_PLANT["VALID_COLUMNS"]
-    rows, errors = read_table(data, cols)
-    if errors:
-        return [], errors
-    items = []
-    for _, cells in rows:
-        item = {key: cell_text(cells[col]) for col, key in zip(cols, _JSON_KEYS)}  # codigo numerico de Excel (1001.0) -> "1001"
-        item.update(UserName=user, ProcessedDate=processed_at.strftime("%Y-%m-%dT%H:%M:%S"))
-        items.append(item)
-    return items, []
+# argumento de la entidad, en el orden de las columnas del Excel (S116-2)
+_ENTITY_ARGS = ("codigo", "usuario_comercial_originador", "zona_comercial")
 
 
 def _utcnow():
@@ -46,12 +37,44 @@ class LoadCommercialPlantUseCase:
         self.clock = clock
 
     def execute(self, file_bytes, file_name, user):
+        case_name = config.COMMERCIAL_PLANT_NAME
+        # 1. Entrada requerida
+        if not file_bytes or not user or not file_name:
+            raise AppError(message="File, user y case_name son requeridos.", code="BAD_REQUEST",
+                           details={"has_file_bytes": bool(file_bytes), "user": user, "case_name": case_name})
+        if not hasattr(self.repo, "bulk_upsert"):
+            raise AppError(message="El repositorio configurado no permite cargar la información.", code="CONFIG_ERROR",
+                           details={"case_name": case_name})
         processed_at = self.clock()
-        items, errors = read_items(file_bytes, user, processed_at)
+        # 2. Columnas esperadas (TBL_CONF_GRID)
+        try:
+            valid_columns = self.repo.get_columns_excel(GRID_ID)
+        except AppError:
+            raise
+        except Exception as exc:
+            raise AppError(message="Error al cargar/validar la configuración del caso.", code="CONFIG_ERROR",
+                           details={"case_name": case_name, "reason": str(exc)})
+        if len(valid_columns) != len(_ENTITY_ARGS):
+            raise AppError(message="Error al cargar/validar la configuración del caso.", code="CONFIG_ERROR",
+                           details={"case_name": case_name, "reason": f"COLUMNS_EXCEL debe tener {len(_ENTITY_ARGS)} columnas"})
+        # 3 a 5. Leer el Excel y validar su estructura
+        rows, errors = read_table(file_bytes, valid_columns)
         if errors:
             return self._reject(user, file_name, errors)
+        # 6. Entidades por fila (codigo numerico de Excel 1001.0 -> "1001" por cell_text)
+        entities = []
+        for number, cells in rows:
+            try:
+                entities.append(PlantaComercial(**dict(zip(_ENTITY_ARGS, (cell_text(cells[c]) for c in valid_columns))), user=user))
+            except AppError as exc:
+                field = (exc.details or {}).get("field")
+                column = valid_columns[_ENTITY_ARGS.index(field)] if field in _ENTITY_ARGS else None
+                errors.append(err(exc.code, f"Error en la fila {number}: {exc.message}", fila=number, columna=column))
+        if errors:
+            return self._reject(user, file_name, cap_errors(errors))
+        # 7. Escritura (el SP rechaza codigos duplicados y responde ok/message)
         try:
-            res = self.repo.merge(json.dumps(items, ensure_ascii=False), True)  # reemplazo total
+            res = self.repo.bulk_upsert([e.to_dict() for e in entities])  # reemplazo total
         except RepositoryError as exc:
             log.error("Fallo de repositorio en cargue: %s", exc)
             return self._reject(user, file_name, [err("ERROR_REPOSITORIO", "No se pudo guardar el cargue; no se modifico la informacion")])

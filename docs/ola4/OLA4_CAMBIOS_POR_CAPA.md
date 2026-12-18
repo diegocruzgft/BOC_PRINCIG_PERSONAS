@@ -225,3 +225,11 @@ Sin supuesto propio más allá de la petición: formato de fecha del filtro `AAA
 
 ### Qué no se pudo validar sin el banco
 Estructura real de las 5 tablas y `get-audit`; zona horaria de los datos reales; SQL Server (`AT TIME ZONE`); roles reales (Azure AD/APIM); compilación Angular y `file-saver` en el módulo real; volumen del histórico; validación del negocio de S117-5.
+
+
+## Ajuste a la plantilla de cargue Excel (SF-216, plantilla_backend_cargue v1) — TO_114 y TO_116
+- **Entidades** `TasasSegEspeciales` y `PlantaComercial` (`domain/entities/parameters_administration/`): clase que valida en `__init__` (un bloque y un mensaje por campo, `AppError("VALIDATION_ERROR")`), con `to_dict()` en PascalCase (las propiedades que lee el SP) más `UserName` y `ProcessedDate`.
+- **Repositorios**: `SpecialSegmentsRepository` y `CommercialPlantRepository` heredan de `GenericBulkRepository` y exponen `bulk_upsert(items, batch_size=500)` (`bulk_execute_sp`, `items_json`, 5 000 000 bytes, mínimo 50, `truncate=1`) y `get_columns_excel(str_id)` (lee `ADMMPP.TBL_CONF_GRID`). Reemplazan a `merge(items_json, truncate)`.
+- **Casos de uso**: orden de la plantilla (entrada requerida, `bulk_upsert` disponible, columnas de `TBL_CONF_GRID`, lectura y estructura del Excel, una entidad por fila con "Error en la fila N: ...", `bulk_upsert`). La respuesta de la API (`LoadResult`, códigos 200/422) no cambia; las entradas faltantes (`BAD_REQUEST`) y la configuración (`CONFIG_ERROR`) salen como `AppError` y el controlador las traduce a 400 y 500.
+- **SQL**: `db/sql_ola4/14_conf_grid_ola4.sql` (MERGE idempotente de las filas `tasas_seg_especiales` y `planta_comercial` en `ADMMPP.TBL_CONF_GRID`). No se modifica ningún SP.
+- **Sustitutos de sandbox** (en el real se reutilizan los existentes por nombre y se borran): `utils/errors.py` (`AppError`), `utils/validator.py` (`Validator`), `utils/time.py` (`get_current_date`), `infrastructure/repositories/generic_bulk_repository.py` (`GenericBulkRepository`).

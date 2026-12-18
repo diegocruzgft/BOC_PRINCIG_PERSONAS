@@ -1,17 +1,18 @@
 """SpecialSegmentsRepository (TO_114): acceso a datos SQL Server de Tasas segmentos especiales. SOLO accede a datos: no valida negocio
 (lo hace el SP; la estructura del Excel es del caso de uso) y no conoce HTTP ni casos de uso. Devuelve entidades de dominio. ESCRITO Y NO EJECUTADO.
-Consultas parametrizadas; mapeo EXPLICITO columna fisica -> atributo (_COLUMNS). Metodos: get_all y merge (llama
-ADMMPP_PR.SP_MERGE_TASAS_SEG_ESPECIALES con @items_json y @truncate e interpreta la fila ok/message/insertados/actualizados/afectados;
-los catalogos los valida el SP, pasos 6 a 8).
+Consultas parametrizadas; mapeo EXPLICITO columna fisica -> atributo (_COLUMNS). Metodos: get_all y bulk_upsert (llama
+ADMMPP_PR.SP_MERGE_TASAS_SEG_ESPECIALES por GenericBulkRepository.bulk_execute_sp con @items_json y @truncate e interpreta la fila
+ok/message/insertados/actualizados/afectados; los catalogos los valida el SP, pasos 6 a 8). get_columns_excel viene de GenericBulkRepository.
 Nombre de archivo reutilizado del real (specialSegments_repository.py): ver docs/CAMBIOS_POR_CAPA.md para el cambio a aplicar alli.
 El doble de pruebas en memoria (in_memory_special_segments_repository.py) implementa esta misma interfaz."""
-from typing import List, Tuple
+from typing import Any, Dict, List, Tuple
 
 import config
 from domain.entities.parameters_administration.sp_load_result import SpLoadResult
 from domain.entities.parameters_administration.special_segments import SpecialSegments
 from domain.exceptions import RepositoryError
 from infrastructure import database
+from infrastructure.repositories.generic_bulk_repository import GenericBulkRepository
 
 # Mapeo explicito (columna fisica -> atributo del dominio), en el orden del SELECT
 _COLUMNS = (("STR_SEGMENTO_ESPECIAL", "segmento_especial"), ("STR_SEGMENTO", "segmento"), ("STR_DESTINO", "destino"),
@@ -23,26 +24,22 @@ _PHYSICAL = dict((attr, col) for col, attr in _COLUMNS)
 ORDER = "ORDER BY " + ", ".join("%s ASC" % _PHYSICAL[f] for f in config.SPECIAL_SEGMENTS_SORT_FIELDS)
 
 
-class SpecialSegmentsRepository:
-    def __init__(self, connect=None):
-        self._connect = connect or database.connect
-
-    def _all(self, sql, params=()):
-        with self._connect() as cn:
-            return cn.cursor().execute(sql, params).fetchall()
-
-    def merge(self, items_json: str, truncate: bool) -> SpLoadResult:
-        """Llama el SP: @truncate = 1 borra todo antes de insertar (criterio 2), todo o nada. Devuelve ok/message/contadores del SP y
-        las filas que habia antes (para la auditoria). Lanza RepositoryError si falla el acceso a la base (sin cambios)."""
+class SpecialSegmentsRepository(GenericBulkRepository):
+    def bulk_upsert(self, items: List[Dict[str, Any]], batch_size: int = 500) -> SpLoadResult:
+        """Llama el SP con @truncate = 1 (borra todo antes de insertar, criterio 2, todo o nada). Devuelve ok/message/contadores del SP
+        y las filas que habia antes (para la auditoria). Lanza RepositoryError si falla el acceso a la base (sin cambios)."""
         view = config.VIEWS_BY_PARAM_TYPE[config.SPECIAL_SEGMENTS]
         try:
             previous = self._all("SELECT COUNT(*) FROM %s" % view)[0][0]
-            with self._connect() as cn:
-                row = cn.cursor().execute("EXEC ADMMPP_PR.SP_MERGE_TASAS_SEG_ESPECIALES @items_json=?, @truncate=?",
-                                          (items_json, 1 if truncate else 0)).fetchone()
+            result = self.bulk_execute_sp(procedure_name="ADMMPP_PR.SP_MERGE_TASAS_SEG_ESPECIALES", items=items, batch_size=batch_size,
+                                          parameter_name="items_json", max_payload_bytes=5_000_000, min_batch_size=50,
+                                          extra_params={"truncate": 1})
+        except RepositoryError:
+            raise
         except Exception as exc:
             raise RepositoryError(str(exc))
-        return SpLoadResult(bool(row[0]), row[1], row[2], row[3], row[4], previous)
+        result.registros_anteriores = previous
+        return result
 
     def get_all(self, filters: dict, page: int, page_size: int) -> Tuple[List[SpecialSegments], int]:
         """filters: dict de los 5 campos de filtro (None = sin filtro; 'contiene', sin distinguir mayusculas por la colacion).
