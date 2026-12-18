@@ -4,14 +4,14 @@ import json
 
 import azure.functions as func
 
-from api.opex_home_loan_controller import get_audit, get_params, load_params
+from api.opex_home_loan_controller import get_audit, get_params, load_params, save_param
 
 bp = func.Blueprint()
 _repo = None
 
 
 def init(repository):
-    """Recibe el repositorio desde function_app.py (raiz de composicion)."""
+    """Recibe los repositorios ({serviceType: repositorio}) desde function_app.py (raiz de composicion)."""
     global _repo
     _repo = repository
 
@@ -34,3 +34,9 @@ def load_params_fn(req: func.HttpRequest) -> func.HttpResponse:
 @bp.route(route="get-audit", methods=["GET"])
 def get_audit_fn(req: func.HttpRequest) -> func.HttpResponse:
     return _json(*get_audit(_repo, dict(req.params)))
+
+
+@bp.route(route="save-param", methods=["POST"])
+def save_param_fn(req: func.HttpRequest) -> func.HttpResponse:  # TO_113 (valor unico; en el real ya existe saveParam)
+    headers = {k.lower(): v for k, v in req.headers.items()}
+    return _json(*save_param(_repo, dict(req.params), headers, req.get_body()))

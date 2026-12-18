@@ -24,7 +24,7 @@ Ejecutar `db/sql/*.sql` en SQL Server y probar `ADMMPP_PR.SP_MERGE_VIV_TASAS_OPE
 `function_app.py` con Azure Functions Core Tools (`SANDBOX_REPOSITORY=sql`); compilar la entrada Angular en el módulo real;
 autenticación/roles reales; archivos de más de 20.000 filas (Blob); volúmenes.
 
-Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v` (51 pruebas).
+Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v` (61 pruebas).
 
 ---
 
@@ -45,3 +45,19 @@ Con el sandbox arrancado y `opex_vivienda_valido.xlsx` cargado (36 registros).
 | M9 | Respuesta | `curl "http://127.0.0.1:8077/api/get-params?paramType=opex_vivienda&size=30&page=2"` | JSON con `items`(6), `total`(36), `total_pages`(2), `page_sizes`([10,30,50]) |
 
 No se pueden probar aquí: rendimiento < 3 s con volumen real, SQL Server, grilla anidada real, componente Angular.
+
+---
+
+# Guía de pruebas manuales - HU TO_113 % disponibilidad de depósitos actuales (sandbox)
+
+Pestaña «% disponibilidad depósitos actuales (TO_113)». Use «Reiniciar sandbox» para partir de cero.
+
+| # | Caso | Pasos | Resultado esperado |
+| --- | --- | --- | --- |
+| D1 | Sin cargues | Reiniciar el sandbox y abrir la pestaña | La tabla queda vacía y aparece «Aun no hay cargues registrados para este parametro»; no se muestra ningún valor |
+| D2 | Primer cargue | Valor `35.5`, usuario `ana.ficticia`, Guardar | «Valor guardado»; la tabla muestra fecha y hora UTC, `ana.ficticia` y `35.5`; desaparece el mensaje |
+| D3 | Último valor | Guardar `40.25` con otro usuario | La vista muestra solo el último: nuevo usuario, nueva fecha, `40.25` (una sola fila, sin controles de orden) |
+| D4 | Valor inválido | Guardar `abc`, `101`, `-1` y `10.12345` | Mensaje de error; la vista conserva el último valor válido |
+| D5 | API | `curl "http://127.0.0.1:8077/api/get-params?paramType=currentDeposists_percentageAv"` | `{"ultimo_cargue": {"usuario","fecha_hora","valor"}}` (o `null` + `mensaje` sin cargues) |
+
+No se pueden probar aquí: la tabla y el SP reales (`TBL_PORCENTAJE_DEPOSITOS_ACT`, `SP_GET_PORC_DEPOSITOS_ACT`), el formulario Angular real y sus validaciones reales.

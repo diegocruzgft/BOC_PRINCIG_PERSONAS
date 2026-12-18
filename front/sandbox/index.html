@@ -13,7 +13,9 @@
 </style>
 </head>
 <body>
-<h1>OPEX Vivienda</h1>
+<h1>Pricing Personas (sandbox)</h1>
+<p id="nav"><button data-tab="s_opex">OPEX Vivienda (VIV_018, MPP_002)</button><button data-tab="s_dep">% disponibilidad depósitos actuales (TO_113)</button></p>
+<section id="s_opex">
 <p class="aviso"><b>PANTALLA DEL SANDBOX</b> (HTML+JS sin build, datos ficticios). No es el modulo Angular real; el codigo real
 (no compilado) esta en <code>parameter-definitions.opex-vivienda.snippet.ts</code>. Usuario ficticio, sin autenticacion real.</p>
 
@@ -37,6 +39,18 @@
 <p>Registros por página: <select id="size"><option>10</option><option>30</option><option>50</option></select>
  <span id="pag"></span></p>
 <p class="pager" id="pager"></p>
+</section>
+
+<section id="s_dep" hidden>
+<h2>% disponibilidad de depósitos actuales</h2>
+<p class="ayuda">TO_113: vista del último cargue (fecha, usuario y último valor guardado). Sin criterios de orden. El guardado es un sustituto
+del sandbox (el real ya existe y no cambia).</p>
+<table><thead><tr><th>Fecha y hora (UTC)</th><th>Usuario</th><th>Último valor (%)</th></tr></thead><tbody id="dep_filas"></tbody></table>
+<p id="dep_msg"></p>
+<fieldset><legend>Guardar valor (sandbox)</legend>
+ Valor %: <input id="dep_valor" size="8"> Usuario: <input id="dep_usuario" value="usuario.ficticio" size="16"> <button id="dep_guardar">Guardar</button>
+ <p id="dep_estado"></p></fieldset>
+</section>
 <script src="app.js"></script>
 </body>
 </html>
