@@ -30,8 +30,8 @@ Reiniciar: botón «Reiniciar sandbox» (o `curl -X POST http://127.0.0.1:8077/s
 Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUNTO_TECNICO_OPEX_VIVIENDA.md`. Pruebas: `PYTHONPATH=backend python3 -m unittest discover -s tests`.
 
 ## Ola 3: tablas administrables (rama `feature/SF-216-171226-ola3`)
-CRUD en pantalla, sin cargue Excel, en el paquete `backend/mpp_admin/` (rutas `/api/admin/*`, pantalla
-`front/sandbox/admin.html?table=<tabla>`). Banderas de lo «por confirmar» en `backend/mpp_admin/config.py` (`FLAGS`).
+CRUD en pantalla, sin cargue Excel, en capas MPP (`api/admin_params_*`, `application/use_cases/*_entity_param*`, repositorios por entidad; rutas `/api/admin/*`, pantalla
+`front/sandbox/admin.html?table=<tabla>`). Banderas de lo «por confirmar» en `backend/config.py` (`FLAGS`, `ADMIN_PARAMETERS`).
 | HU | Tabla | Documento |
 | --- | --- | --- |
 | TO_100 | Estamentos (`?table=estamentos`) | `docs/TO_100_ESTAMENTOS.md` |

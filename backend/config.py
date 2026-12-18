@@ -89,3 +89,12 @@ class AdminParameterSpec:
 
 
 ADMIN_PARAMETERS = {}  # table key -> AdminParameterSpec (una entrada por HU)
+
+# TO_100. S0: se mantiene el texto literal de la HU solo para Descripcion repetida. S100-2: bloqueo de eliminacion si esta en
+# uso. S100-4: producto Libre Inversion. Tabla general (sin modulo).
+ADMIN_PARAMETERS["estamentos"] = AdminParameterSpec(
+    key="estamentos", hu="TO_100", title="Estamentos", max_desc=100,
+    dup_message="el registro que se intenta crear ya se encuentra incluido dentro del parámetro",
+    deletable=True, block_delete_if_in_use=True, in_use_message="No se puede eliminar: el estamento está en uso",
+    products=("LIBRE_INVERSION",),
+)

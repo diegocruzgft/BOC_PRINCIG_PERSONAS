@@ -13,12 +13,14 @@ def build_repository():
 
 def admin_memory_classes():
     """Dobles en memoria por tabla administrable (sandbox y pruebas). Una linea por HU."""
-    return {}
+    from infrastructure.repositories.in_memory_estamento_repository import InMemoryEstamentoRepository
+    return {"estamentos": InMemoryEstamentoRepository}
 
 
 def admin_sql_classes():
     """Repositorios SQL Server por tabla administrable. Una linea por HU."""
-    return {}
+    from infrastructure.repositories.estamento_repository import EstamentoRepository
+    return {"estamentos": EstamentoRepository}
 
 
 def build_admin_repositories():
