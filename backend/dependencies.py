@@ -7,13 +7,16 @@ from infrastructure.repositories.ftp_rate_home_loan_repository import FtpRateHom
 from infrastructure.repositories.in_memory_adjustment_compliance_target_profitability_home_loan_repository import InMemoryAdjustmentComplianceTargetProfitabilityHomeLoanRepository
 from infrastructure.repositories.in_memory_ftp_rate_home_loan_repository import InMemoryFtpRateHomeLoanRepository
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
+from infrastructure.repositories.in_memory_risk_cost_pi_home_loan_repository import InMemoryRiskCostPiHomeLoanRepository
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
+from infrastructure.repositories.risk_cost_pi_home_loan_repository import RiskCostPiHomeLoanRepository
 
 # (repositorio SQL, doble en memoria) de cada parametro; un parametro nuevo se registra anadiendo una linea.
 REPOSITORIES = (
     (OpexHomeLoanRepository, InMemoryOpexHomeLoanRepository),
     (FtpRateHomeLoanRepository, InMemoryFtpRateHomeLoanRepository),   # VIV_014
     (AdjustmentComplianceTargetProfitabilityHomeLoanRepository, InMemoryAdjustmentComplianceTargetProfitabilityHomeLoanRepository),   # VIV_022
+    (RiskCostPiHomeLoanRepository, InMemoryRiskCostPiHomeLoanRepository),   # VIV_016
 )
 
 

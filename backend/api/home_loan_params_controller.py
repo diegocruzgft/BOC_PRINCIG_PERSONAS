@@ -15,9 +15,11 @@ from application.use_cases.get_adjustment_compliance_target_profitability_home_l
 from application.use_cases.get_ftp_rate_home_loan_params_use_case import GetFtpRateHomeLoanParamsUseCase
 from application.use_cases.get_home_loan_param_audit_use_case import GetHomeLoanParamAuditUseCase
 from application.use_cases.get_opex_home_loan_params_use_case import GetOpexHomeLoanParamsUseCase
+from application.use_cases.get_risk_cost_pi_home_loan_params_use_case import GetRiskCostPiHomeLoanParamsUseCase
 from application.use_cases.load_adjustment_compliance_target_profitability_home_loan_params_use_case import LoadAdjustmentComplianceTargetProfitabilityHomeLoanParamsUseCase
 from application.use_cases.load_ftp_rate_home_loan_params_use_case import LoadFtpRateHomeLoanParamsUseCase
 from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase
+from application.use_cases.load_risk_cost_pi_home_loan_params_use_case import LoadRiskCostPiHomeLoanParamsUseCase
 from application.use_cases.update_ftp_rate_home_loan_param_use_case import UpdateFtpRateHomeLoanParamUseCase
 from domain.exceptions import InvalidRequest
 
@@ -28,6 +30,7 @@ PARAM_USE_CASES = (
     (LoadOpexHomeLoanParamsUseCase, GetOpexHomeLoanParamsUseCase, None),   # VIV_018
     (LoadFtpRateHomeLoanParamsUseCase, GetFtpRateHomeLoanParamsUseCase, UpdateFtpRateHomeLoanParamUseCase),   # VIV_014
     (LoadAdjustmentComplianceTargetProfitabilityHomeLoanParamsUseCase, GetAdjustmentComplianceTargetProfitabilityHomeLoanParamsUseCase, None),   # VIV_022
+    (LoadRiskCostPiHomeLoanParamsUseCase, GetRiskCostPiHomeLoanParamsUseCase, None),   # VIV_016
 )
 LOAD_USE_CASES = {load.PARAM_TYPE: load for load, _, _ in PARAM_USE_CASES}
 GET_USE_CASES = {load.PARAM_TYPE: get for load, get, _ in PARAM_USE_CASES}
