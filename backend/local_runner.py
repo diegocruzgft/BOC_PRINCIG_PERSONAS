@@ -1,4 +1,4 @@
-"""Runner local (http.server, solo libreria estandar) que expone los mismos 3 endpoints sobre los mismos casos de uso,
+"""Runner local (http.server, solo libreria estandar) que expone los mismos 3 endpoints sobre los mismos controladores y casos de uso,
 para usar el sandbox sin Azure Functions Core Tools. Sirve tambien la pantalla front/sandbox.
 Uso: python3 backend/local_runner.py   (puerto RUNNER_PORT, 8077 por defecto; solo 127.0.0.1)
 Extra solo del sandbox: POST /sandbox/reset borra datos y auditoria (solo con repositorio en memoria)."""
@@ -10,9 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mpp_opex import config  # noqa: E402
-from mpp_opex.handlers import get_audit, get_params, load_params  # noqa: E402
-from mpp_opex.registry import build_repositories  # noqa: E402
+import config  # noqa: E402
+from api.opex_home_loan_controller import get_audit, get_params, load_params  # noqa: E402
+from dependencies import build_repository  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox")
 
@@ -47,11 +47,8 @@ def make_handler(repo):
             if u.path == "/api/load-params":
                 headers = {k.lower(): v for k, v in self.headers.items()}
                 return self._send(*load_params(repo, dict(parse_qsl(u.query)), headers, body))
-            if u.path == "/sandbox/reset":
-                repos = repo.values() if isinstance(repo, dict) else [repo]
-                for r in repos:
-                    if hasattr(r, "reset"):
-                        r.reset()
+            if u.path == "/sandbox/reset" and hasattr(repo, "reset"):
+                repo.reset()
                 return self._send(200, {"ok": True})
             self._send(404, {"error": "no encontrado"})
 
@@ -64,7 +61,7 @@ def make_handler(repo):
 
 def serve(repo=None, port=None):
     port = int(config.env("RUNNER_PORT", "8077")) if port is None else port
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repo or build_repositories()))
+    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repo or build_repository()))
 
 
 if __name__ == "__main__":

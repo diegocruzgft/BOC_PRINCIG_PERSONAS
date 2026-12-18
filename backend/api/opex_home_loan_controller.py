@@ -1,14 +1,22 @@
-"""Logica de los 3 endpoints, independiente del servidor (Azure Functions o runner local).
-Cada funcion devuelve (status_http, dict_json). Solo lectura salvo load_params; no hay endpoints de editar ni borrar."""
+"""Controlador (capa API) de los 3 endpoints, independiente del servidor (blueprint de Azure Functions o runner local).
+Solo traduce HTTP <-> caso de uso: no tiene reglas de negocio ni SQL. Cada funcion devuelve (status_http, dict_json).
+Solo lectura salvo load_params; no hay endpoints de editar ni borrar. El repositorio se inyecta desde dependencies.py."""
 import base64
 import binascii
 import json
 from email.parser import BytesParser
 from email import policy
 
-from . import config
-from .query_use_cases import InvalidRequest
-from .registry import AUDIT_USE_CASES, GET_USE_CASES, LOAD_USE_CASES
+import config
+from application.use_cases.get_opex_home_loan_audit_use_case import GetOpexHomeLoanAuditUseCase
+from application.use_cases.get_opex_home_loan_params_use_case import GetOpexHomeLoanParamsUseCase
+from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase
+from domain.exceptions import InvalidRequest
+
+# Tipo de parametro (?paramType=) -> caso de uso. En el real, el equivalente es el registro de tipos del backend.
+LOAD_USE_CASES = {config.PARAM_TYPE: LoadOpexHomeLoanParamsUseCase}
+GET_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanParamsUseCase}
+AUDIT_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanAuditUseCase}
 
 
 def _param_type(query):
@@ -18,23 +26,16 @@ def _param_type(query):
     return pt
 
 
-def _repo(repo, pt):
-    """`repo` es un repositorio unico (piloto, compatible) o un dict {paramType: repositorio} (registry.build_repositories)."""
-    return repo[pt] if isinstance(repo, dict) else repo
-
-
 def get_params(repo, query):
     try:
-        pt = _param_type(query)
-        return 200, GET_USE_CASES[pt](_repo(repo, pt)).execute(query)
+        return 200, GET_USE_CASES[_param_type(query)](repo).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
 
 def get_audit(repo, query):
     try:
-        pt = _param_type(query)
-        return 200, AUDIT_USE_CASES[pt](_repo(repo, pt)).execute(query)
+        return 200, AUDIT_USE_CASES[_param_type(query)](repo).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
@@ -70,5 +71,5 @@ def load_params(repo, query, headers, body):
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
     user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
-    result = LOAD_USE_CASES[pt](_repo(repo, pt)).execute(data, name, user)
+    result = LOAD_USE_CASES[pt](repo).execute(data, name, user)
     return (200 if result.ok else 422), result.to_dict()

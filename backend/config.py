@@ -20,7 +20,7 @@ def _load_config():
 CONFIG_JSON_OPEX_VIVIENDA = _load_config()
 
 # Vista de la grilla por tipo de parametro (patron VIEWS_BY_PARAM_TYPE del backend real)
-VIEWS_BY_PARAM_TYPE = {PARAM_TYPE: "ADMMPP.VW_OPEX_VIVIENDA"}
+VIEWS_BY_PARAM_TYPE = {PARAM_TYPE: "ADMMPP_PR.VW_VIV_TASAS_OPEX"}
 
 # Campos de la llave y nombre interno de cada columna del Excel
 KEY_FIELDS = ("segmento", "linea", "rango_plazo_inferior", "rango_monto_inferior")
