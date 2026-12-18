@@ -1,4 +1,5 @@
--- Auditoria de cargues. ESTRUCTURA PROPUESTA: el DDL real de TBL_CONFIG_AUDITORIA_PARAMETROS NO se encontro en Kora
+-- Auditoria de cargues, escrita POR EL REPOSITORIO (app-side) con el ok/message que devuelve el SP: el SP real no audita
+-- (el SP_MERGE_VIV_RECHAZ_TASAS_OPEX propuesto antes se retiro). ESTRUCTURA PROPUESTA: el DDL real de TBL_CONFIG_AUDITORIA_PARAMETROS NO se encontro en Kora
 -- (solo su nombre y que guarda usuario, fecha y hora, valor anterior y nuevo en otras HU). Reemplazar por la real
 -- (y por FileLoadControlRepository en backend) cuando se tenga el codigo del banco.
 IF OBJECT_ID('ADMMPP.TBL_VIV_AUDITORIA_TASAS_OPEX', 'U') IS NULL

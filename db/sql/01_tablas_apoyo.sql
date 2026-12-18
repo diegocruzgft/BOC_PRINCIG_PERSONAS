@@ -1,10 +1,30 @@
--- Tablas de apoyo del SANDBOX con datos FICTICIOS. Estructura PROPUESTA (el DDL real no esta en Kora).
--- Estandar MPP: esquema de datos ADMMPP; TBL_<PLURAL>; las no generales llevan modulo (VIV = Vivienda) tras TBL_;
--- columnas con prefijo de tipo (STR_, NUM_, BLN_); todos los nombres <= 30 caracteres.
---   TBL_SEGMENTOS         general (sin modulo). Real equivalente: SEGMENTOS (TO_094).
---   TBL_VIV_LINEAS_CREDITO propia de Vivienda. Real equivalente: lineas de credito (VIV_002).
---   TBL_VIV_PRODUCTO_PLAZOS propia de Vivienda (producto + plazo). Real equivalente: producto/plazos (VIV_012).
+-- Tablas de apoyo del SANDBOX con datos FICTICIOS. Estandar MPP: esquema de datos ADMMPP; columnas con prefijo de tipo.
+-- Se separan en dos grupos:
+--  (A) REPLICA PARCIAL DEL DDL REAL PARA SANDBOX: objetos que YA EXISTEN en la BD real del banco y se crean aqui con el
+--      MISMO nombre. Solo llevan las columnas que cita la referencia del SP real (sf216_sp_reference); el resto del DDL
+--      real no se conoce. En la BD real NO se crean: ya existen.
+--        ADMMPP.TBL_PRODUCTOS        (NUM_ID_PRODUCTO, STR_DESCRIPCION)
+--        ADMMPP.TBL_PRODUCTO_PLAZOS  (NUM_ID_PRODUCTO, NUM_PLAZO texto con los plazos separados por ';')
+--      SUPUESTO: la referencia dice que NUM_PLAZO viene concatenado con ';' y que se valida por producto, pero no da el
+--      nombre de la columna que enlaza con el producto: se asume NUM_ID_PRODUCTO (el mismo de TBL_VIV_FACTOR_AJUSTE_FTP).
+--  (B) CATALOGOS PROPIOS DEL SANDBOX (no hay DDL real en la referencia). Estructura PROPUESTA; su equivalente real es:
+--        TBL_SEGMENTOS           general (sin modulo). Real: segmentos (TO_094); la columna real es NUM_ID_SEGMENTO.
+--        TBL_VIV_LINEAS_CREDITO  Real: lineas de credito (VIV_002); su id se guarda en NUM_ID_PRODUCTOS_TIPO_CREDITO
+--                                (nombre real de la columna Linea en VIV_015/016).
 -- Sus datos reales NO se usan.
+
+-- (A) replica del DDL real para sandbox
+IF OBJECT_ID('ADMMPP.TBL_PRODUCTOS', 'U') IS NULL
+    CREATE TABLE ADMMPP.TBL_PRODUCTOS (
+        NUM_ID_PRODUCTO  INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_PRODUCTOS PRIMARY KEY,
+        STR_DESCRIPCION  VARCHAR(100) NOT NULL CONSTRAINT UQ_PRODUCTOS_DESCRIPCION UNIQUE
+    );
+IF OBJECT_ID('ADMMPP.TBL_PRODUCTO_PLAZOS', 'U') IS NULL
+    CREATE TABLE ADMMPP.TBL_PRODUCTO_PLAZOS (
+        NUM_ID_PRODUCTO  INT NOT NULL CONSTRAINT PK_PRODUCTO_PLAZOS PRIMARY KEY,
+        NUM_PLAZO        VARCHAR(500) NOT NULL   -- plazos concatenados con ';', p. ej. '60;120;180;240'
+    );
+-- (B) catalogos propios del sandbox
 IF OBJECT_ID('ADMMPP.TBL_SEGMENTOS', 'U') IS NULL
     CREATE TABLE ADMMPP.TBL_SEGMENTOS (
         NUM_ID_SEGMENTO INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_SEGMENTOS PRIMARY KEY,
@@ -17,23 +37,17 @@ IF OBJECT_ID('ADMMPP.TBL_VIV_LINEAS_CREDITO', 'U') IS NULL
         STR_NOMBRE   VARCHAR(100) NOT NULL CONSTRAINT UQ_VIV_LINEAS_CREDITO_NOMBRE UNIQUE,
         BLN_ACTIVO   BIT NOT NULL CONSTRAINT DF_VIV_LINEAS_CREDITO_ACTIVO DEFAULT 1
     );
-IF OBJECT_ID('ADMMPP.TBL_VIV_PRODUCTO_PLAZOS', 'U') IS NULL
-    CREATE TABLE ADMMPP.TBL_VIV_PRODUCTO_PLAZOS (
-        NUM_ID_PRODUCTO_PLAZO INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_VIV_PRODUCTO_PLAZOS PRIMARY KEY,
-        STR_PRODUCTO VARCHAR(30) NOT NULL,
-        NUM_PLAZO    INT NOT NULL,
-        BLN_ACTIVO   BIT NOT NULL CONSTRAINT DF_VIV_PRODUCTO_PLAZOS_ACTIVO DEFAULT 1,
-        CONSTRAINT UQ_VIV_PRODUCTO_PLAZOS UNIQUE (STR_PRODUCTO, NUM_PLAZO)
-    );
 GO
 -- Datos ficticios (idempotentes: solo insertan lo que falta)
+INSERT INTO ADMMPP.TBL_PRODUCTOS (STR_DESCRIPCION)
+SELECT 'VIVIENDA' WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_PRODUCTOS WHERE STR_DESCRIPCION = 'VIVIENDA');
+INSERT INTO ADMMPP.TBL_PRODUCTO_PLAZOS (NUM_ID_PRODUCTO, NUM_PLAZO)
+SELECT p.NUM_ID_PRODUCTO, '60;120;180;240' FROM ADMMPP.TBL_PRODUCTOS p
+WHERE p.STR_DESCRIPCION = 'VIVIENDA' AND NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_PRODUCTO_PLAZOS x WHERE x.NUM_ID_PRODUCTO = p.NUM_ID_PRODUCTO);
 INSERT INTO ADMMPP.TBL_SEGMENTOS (STR_NOMBRE)
 SELECT v.N FROM (VALUES ('SEG_FICTICIO_A'), ('SEG_FICTICIO_B'), ('SEG_FICTICIO_C')) v(N)
 WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_SEGMENTOS s WHERE s.STR_NOMBRE = v.N);
 INSERT INTO ADMMPP.TBL_VIV_LINEAS_CREDITO (STR_NOMBRE)
 SELECT v.N FROM (VALUES ('LINEA_FICTICIA_1'), ('LINEA_FICTICIA_2')) v(N)
 WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_VIV_LINEAS_CREDITO l WHERE l.STR_NOMBRE = v.N);
-INSERT INTO ADMMPP.TBL_VIV_PRODUCTO_PLAZOS (STR_PRODUCTO, NUM_PLAZO)
-SELECT 'VIVIENDA', v.P FROM (VALUES (60), (120), (180), (240)) v(P)
-WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_VIV_PRODUCTO_PLAZOS p WHERE p.STR_PRODUCTO = 'VIVIENDA' AND p.NUM_PLAZO = v.P);
 GO

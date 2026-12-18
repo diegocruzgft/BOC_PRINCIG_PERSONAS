@@ -1,73 +1,219 @@
--- SP por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP (su script NO esta disponible; solo se sigue el patron SP_MERGE_<...>).
--- Cargue masivo con REEMPLAZO TOTAL, todo o nada (una transaccion). Entrada: JSON (OPENJSON), elegido en lugar de
--- un parametro con valores de tabla porque pyodbc lo envia como un solo texto sin crear un tipo de tabla en la base.
--- Formato (claves = columnas fisicas): [{"STR_SEGMENTO":"..","STR_LINEA":"..","NUM_RANGO_PLAZO_INFERIOR":60,
---   "NUM_RANGO_MONTO_INFERIOR":0,"NUM_OPEX_EA":12.5}, ...]
--- Patron de SP_MERGE_TASAS_OPEX segun Kora; su codigo real NO esta disponible: este es codigo propio del sandbox. Sin ejecutar.
--- Revalida en la base (catalogos, duplicados, rangos) como defensa; el caso de uso Python ya valido y da los mensajes finales.
+-- Cargue masivo de OPEX Vivienda (HU-VIV_018). Sigue el patron de SP_MERGE_VIV_FACTOR_AJUSTE_FTP (BD real MPP): contrato,
+-- los 14 pasos en orden y mensaje de duplicado S0 v2. Se sigue SOLO el patron documentado; el script del banco no se copia.
+-- SQL escrito y NO ejecutado (no hay SQL Server en el entorno de construccion).
+--  * @items_json: arreglo JSON con propiedades PascalCase: Producto, Segmento, Linea, RangoPlazoInferior,
+--    RangoMontoInferior, OpexEa, UserName, ProcessedDate. Producto lo agrega el backend (configuracion PRODUCTO_VIVIENDA)
+--    porque el Excel de la HU no trae producto y el plazo se valida por producto (paso 9).
+--  * @truncate = 1 -> reemplazo total (lo usa el cargue de la HU); 0 -> solo inserta lo que no existe.
+--  * Salida SIEMPRE una fila: ok, message, insertados, actualizados, afectados. Error: ok = 0, message y contadores NULL.
+--    Exito: ok = 1, message NULL. Las validaciones no lanzan errores: SELECT + RETURN.
+--  * Auditoria: la hace el repositorio (app-side) con ok/message; este SP no audita.
+--  * Catalogos: TBL_PRODUCTOS y TBL_PRODUCTO_PLAZOS son reales (replica en sandbox, 01_tablas_apoyo.sql);
+--    TBL_SEGMENTOS y TBL_VIV_LINEAS_CREDITO son catalogos del sandbox (sin DDL real conocido).
+--  * OpexEa: se quita %, la coma pasa a punto y se divide entre 100 (queda como fraccion; 12,5 % = 0.125).
 CREATE OR ALTER PROCEDURE ADMMPP_PR.SP_MERGE_VIV_TASAS_OPEX
-    @JSON           NVARCHAR(MAX),
-    @USUARIO        VARCHAR(100),
-    @NOMBRE_ARCHIVO VARCHAR(260) = NULL,
-    @PRODUCTO       VARCHAR(30)  = 'VIVIENDA'
+    @items_json NVARCHAR(MAX),
+    @truncate   BIT = 0   -- 1 = reemplazo total
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
-    DECLARE @msg NVARCHAR(2048), @ahora DATETIME2(0) = SYSUTCDATETIME(), @anteriores INT, @nuevos INT;
+    DECLARE @msg NVARCHAR(MAX), @insertados INT = 0;
+
+    -- 1. Validar JSON
+    IF @items_json IS NULL OR ISJSON(@items_json) <> 1
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, N'El contenido recibido no corresponde a un JSON válido.' AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 2. Staging #src (prefijo de tipo; JSON en PascalCase)
+    CREATE TABLE #src (
+        NUM_FILA                 INT IDENTITY(1,1) NOT NULL,
+        STR_PRODUCTO             NVARCHAR(100) NULL,
+        STR_SEGMENTO             NVARCHAR(100) NULL,
+        STR_LINEA                NVARCHAR(100) NULL,
+        NUM_RANGO_PLAZO_INFERIOR INT           NULL,
+        NUM_RANGO_MONTO_INFERIOR BIGINT        NULL,
+        NUM_OPEX_EA              DECIMAL(20,14) NULL,   -- fraccion
+        STR_USUARIO              NVARCHAR(100) NOT NULL,
+        DTM_FECHA                DATETIME2(3)  NOT NULL
+    );
+    INSERT INTO #src (STR_PRODUCTO, STR_SEGMENTO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR, NUM_OPEX_EA, STR_USUARIO, DTM_FECHA)
+    SELECT NULLIF(LTRIM(RTRIM(j.Producto)), ''),
+           NULLIF(LTRIM(RTRIM(j.Segmento)), ''),
+           NULLIF(LTRIM(RTRIM(j.Linea)), ''),
+           TRY_CONVERT(INT,    NULLIF(LTRIM(RTRIM(j.RangoPlazoInferior)), '')),
+           TRY_CONVERT(BIGINT, NULLIF(LTRIM(RTRIM(j.RangoMontoInferior)), '')),
+           CAST(TRY_CONVERT(DECIMAL(18,12), NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(j.OpexEa, '%', ''), ',', '.'))), '')) / 100.0 AS DECIMAL(20,14)),
+           COALESCE(NULLIF(LTRIM(RTRIM(j.UserName)), ''), SUSER_SNAME()),
+           COALESCE(TRY_CONVERT(DATETIME2(3), j.ProcessedDate), SYSDATETIME())
+    FROM OPENJSON(@items_json) WITH (
+        Producto           NVARCHAR(100) '$.Producto',
+        Segmento           NVARCHAR(100) '$.Segmento',
+        Linea              NVARCHAR(100) '$.Linea',
+        RangoPlazoInferior NVARCHAR(50)  '$.RangoPlazoInferior',
+        RangoMontoInferior NVARCHAR(50)  '$.RangoMontoInferior',
+        OpexEa             NVARCHAR(50)  '$.OpexEa',
+        UserName           NVARCHAR(100) '$.UserName',
+        ProcessedDate      NVARCHAR(40)  '$.ProcessedDate'
+    ) j;
+
+    -- 3. Archivo sin registros
+    IF NOT EXISTS (SELECT 1 FROM #src)
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, N'No se encontraron registros para procesar.' AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 4. Obligatorios y tipos (el plazo debe ser > 0)
+    IF EXISTS (SELECT 1 FROM #src WHERE STR_PRODUCTO IS NULL OR STR_SEGMENTO IS NULL OR STR_LINEA IS NULL
+                  OR NUM_RANGO_PLAZO_INFERIOR IS NULL OR NUM_RANGO_PLAZO_INFERIOR <= 0
+                  OR NUM_RANGO_MONTO_INFERIOR IS NULL OR NUM_OPEX_EA IS NULL)
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok,
+               N'Verifique los campos obligatorios y sus tipos: Segmento, Línea, Rango plazo inferior (entero mayor a 0), Rango monto inferior (entero) y OPEX EA (número o porcentaje).' AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 5. Rangos: monto >= 0; OPEX entre 0 % y 100 % (fraccion 0..1) con maximo 4 decimales en porcentaje (6 en fraccion)
+    IF EXISTS (SELECT 1 FROM #src WHERE NUM_RANGO_MONTO_INFERIOR < 0)
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, N'El rango de monto inferior debe ser mayor o igual a 0.' AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+    IF EXISTS (SELECT 1 FROM #src WHERE NUM_OPEX_EA < 0 OR NUM_OPEX_EA > 1)
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, N'El OPEX EA debe estar entre 0% y 100%.' AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+    IF EXISTS (SELECT 1 FROM #src WHERE ROUND(NUM_OPEX_EA, 6) <> NUM_OPEX_EA)
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, N'El OPEX EA admite máximo 4 decimales.' AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 6. Mapeo a catalogos (#src_mapped): descripcion -> ID con INNER JOIN y UPPER(LTRIM(RTRIM(...))).
+    --    Se guarda la descripcion canonica del catalogo (se usa en los mensajes).
+    SELECT s.NUM_FILA, p.NUM_ID_PRODUCTO, p.STR_DESCRIPCION AS STR_PRODUCTO,
+           g.NUM_ID_SEGMENTO, g.STR_NOMBRE AS STR_SEGMENTO,
+           l.NUM_ID_LINEA AS NUM_ID_PRODUCTOS_TIPO_CREDITO, l.STR_NOMBRE AS STR_LINEA,
+           s.NUM_RANGO_PLAZO_INFERIOR, s.NUM_RANGO_MONTO_INFERIOR, s.NUM_OPEX_EA, s.STR_USUARIO, s.DTM_FECHA
+    INTO #src_mapped
+    FROM #src s
+    JOIN ADMMPP.TBL_PRODUCTOS p ON UPPER(LTRIM(RTRIM(p.STR_DESCRIPCION))) = UPPER(LTRIM(RTRIM(s.STR_PRODUCTO)))
+    JOIN ADMMPP.TBL_SEGMENTOS g ON UPPER(LTRIM(RTRIM(g.STR_NOMBRE))) = UPPER(LTRIM(RTRIM(s.STR_SEGMENTO))) AND g.BLN_ACTIVO = 1
+    JOIN ADMMPP.TBL_VIV_LINEAS_CREDITO l ON UPPER(LTRIM(RTRIM(l.STR_NOMBRE))) = UPPER(LTRIM(RTRIM(s.STR_LINEA))) AND l.BLN_ACTIVO = 1;
+
+    -- 7. Productos y segmentos no encontrados (lista con STRING_AGG)
+    SET @msg = (SELECT STRING_AGG(x.STR_PRODUCTO, N', ') FROM (SELECT DISTINCT s.STR_PRODUCTO FROM #src s
+                WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_PRODUCTOS p WHERE UPPER(LTRIM(RTRIM(p.STR_DESCRIPCION))) = UPPER(LTRIM(RTRIM(s.STR_PRODUCTO))))) x);
+    IF @msg IS NOT NULL
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, CONCAT(N'Los siguientes productos no se encuentran parametrizados: ', @msg) AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+    SET @msg = (SELECT STRING_AGG(x.STR_SEGMENTO, N', ') FROM (SELECT DISTINCT s.STR_SEGMENTO FROM #src s
+                WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_SEGMENTOS g WHERE UPPER(LTRIM(RTRIM(g.STR_NOMBRE))) = UPPER(LTRIM(RTRIM(s.STR_SEGMENTO))) AND g.BLN_ACTIVO = 1)) x);
+    IF @msg IS NOT NULL
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, CONCAT(N'Los siguientes segmentos no se encuentran parametrizados: ', @msg) AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 8. Lineas de credito no encontradas
+    SET @msg = (SELECT STRING_AGG(x.STR_LINEA, N', ') FROM (SELECT DISTINCT s.STR_LINEA FROM #src s
+                WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_VIV_LINEAS_CREDITO l WHERE UPPER(LTRIM(RTRIM(l.STR_NOMBRE))) = UPPER(LTRIM(RTRIM(s.STR_LINEA))) AND l.BLN_ACTIVO = 1)) x);
+    IF @msg IS NOT NULL
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, CONCAT(N'Las siguientes líneas de crédito no se encuentran parametrizadas: ', @msg) AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 9. Plazo por producto contra TBL_PRODUCTO_PLAZOS (NUM_PLAZO concatenado con ';', separado con STRING_SPLIT)
+    SET @msg = (SELECT STRING_AGG(CONCAT(x.STR_PRODUCTO, N' - plazo ', x.NUM_RANGO_PLAZO_INFERIOR), N', ')
+                FROM (SELECT DISTINCT m.STR_PRODUCTO, m.NUM_RANGO_PLAZO_INFERIOR FROM #src_mapped m
+                      WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_PRODUCTO_PLAZOS pp
+                                        CROSS APPLY STRING_SPLIT(pp.NUM_PLAZO, ';') z
+                                        WHERE pp.NUM_ID_PRODUCTO = m.NUM_ID_PRODUCTO
+                                          AND TRY_CONVERT(INT, LTRIM(RTRIM(z.value))) = m.NUM_RANGO_PLAZO_INFERIOR)) x);
+    IF @msg IS NOT NULL
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, CONCAT(N'Existen plazos que no están parametrizados para el producto: ', @msg) AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 10. Duplicados dentro del archivo. Mensaje S0 v2: llave completa en el orden de la HU, catalogos por descripcion,
+    --     armado con CONCAT sobre el primer duplicado.
+    SELECT TOP (1) @msg = CONCAT(N'El registro que intenta cargar ya existe para la llave Segmento=', STR_SEGMENTO,
+                                 N', Línea=', STR_LINEA, N', Rango plazo inferior=', NUM_RANGO_PLAZO_INFERIOR,
+                                 N', Rango monto inferior=', NUM_RANGO_MONTO_INFERIOR)
+    FROM #src_mapped
+    GROUP BY NUM_ID_SEGMENTO, STR_SEGMENTO, NUM_ID_PRODUCTOS_TIPO_CREDITO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR
+    HAVING COUNT(*) > 1
+    ORDER BY STR_SEGMENTO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR;
+    IF @msg IS NOT NULL
+    BEGIN
+        SELECT CAST(0 AS BIT) AS ok, @msg AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+        RETURN;
+    END;
+
+    -- 11. Duplicados contra la tabla: solo si @truncate = 0 (mismo mensaje)
+    IF ISNULL(@truncate, 0) = 0
+    BEGIN
+        SELECT TOP (1) @msg = CONCAT(N'El registro que intenta cargar ya existe para la llave Segmento=', m.STR_SEGMENTO,
+                                     N', Línea=', m.STR_LINEA, N', Rango plazo inferior=', m.NUM_RANGO_PLAZO_INFERIOR,
+                                     N', Rango monto inferior=', m.NUM_RANGO_MONTO_INFERIOR)
+        FROM #src_mapped m
+        JOIN ADMMPP.TBL_VIV_TASAS_OPEX t
+          ON t.NUM_ID_SEGMENTO = m.NUM_ID_SEGMENTO AND t.NUM_ID_PRODUCTOS_TIPO_CREDITO = m.NUM_ID_PRODUCTOS_TIPO_CREDITO
+         AND t.NUM_RANGO_PLAZO_INFERIOR = m.NUM_RANGO_PLAZO_INFERIOR AND t.NUM_RANGO_MONTO_INFERIOR = m.NUM_RANGO_MONTO_INFERIOR
+        ORDER BY m.STR_SEGMENTO, m.STR_LINEA, m.NUM_RANGO_PLAZO_INFERIOR, m.NUM_RANGO_MONTO_INFERIOR;
+        IF @msg IS NOT NULL
+        BEGIN
+            SELECT CAST(0 AS BIT) AS ok, @msg AS message,
+                   CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
+            RETURN;
+        END;
+    END;
+
+    -- 12 a 14. Transaccion, insercion y salida
     BEGIN TRY
-        IF @JSON IS NULL OR ISJSON(@JSON) <> 1 THROW 50001, 'El contenido a cargar no es un JSON valido.', 1;
-
-        CREATE TABLE #NUEVO (
-            STR_SEGMENTO VARCHAR(100) NOT NULL, STR_LINEA VARCHAR(100) NOT NULL,
-            NUM_RANGO_PLAZO_INFERIOR INT NOT NULL, NUM_RANGO_MONTO_INFERIOR BIGINT NOT NULL, NUM_OPEX_EA DECIMAL(9,4) NOT NULL);
-        INSERT INTO #NUEVO
-        SELECT STR_SEGMENTO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR, NUM_OPEX_EA
-        FROM OPENJSON(@JSON) WITH (
-            STR_SEGMENTO VARCHAR(100) '$.STR_SEGMENTO', STR_LINEA VARCHAR(100) '$.STR_LINEA',
-            NUM_RANGO_PLAZO_INFERIOR INT '$.NUM_RANGO_PLAZO_INFERIOR', NUM_RANGO_MONTO_INFERIOR BIGINT '$.NUM_RANGO_MONTO_INFERIOR',
-            NUM_OPEX_EA DECIMAL(9,4) '$.NUM_OPEX_EA');
-        SET @nuevos = (SELECT COUNT(*) FROM #NUEVO);
-        IF @nuevos = 0 THROW 50002, 'El archivo no trae registros.', 1;
-
-        IF EXISTS (SELECT 1 FROM #NUEVO WHERE NUM_RANGO_PLAZO_INFERIOR < 0 OR NUM_RANGO_MONTO_INFERIOR < 0 OR NUM_OPEX_EA < 0 OR NUM_OPEX_EA > 100)
-            THROW 50003, 'Hay valores fuera de rango.', 1;
-
-        SELECT TOP (1) @msg = CONCAT('El registro que intenta cargar ya existe para la llave ',
-                                     STR_SEGMENTO, ' - ', STR_LINEA, ' - ', NUM_RANGO_PLAZO_INFERIOR, ' - ', NUM_RANGO_MONTO_INFERIOR)
-        FROM #NUEVO GROUP BY STR_SEGMENTO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR HAVING COUNT(*) > 1
-        ORDER BY STR_SEGMENTO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR;
-        IF @msg IS NOT NULL THROW 50004, @msg, 1;   -- mensaje S0 (pendiente de validacion del negocio)
-
-        -- Catalogos contra las tablas (no listas fijas). El plazo se valida contra TBL_VIV_PRODUCTO_PLAZOS del @PRODUCTO.
-        IF EXISTS (SELECT 1 FROM #NUEVO n WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_SEGMENTOS s WHERE s.STR_NOMBRE = n.STR_SEGMENTO AND s.BLN_ACTIVO = 1))
-            THROW 50005, 'Hay segmentos que no existen en TBL_SEGMENTOS.', 1;
-        IF EXISTS (SELECT 1 FROM #NUEVO n WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_VIV_LINEAS_CREDITO l WHERE l.STR_NOMBRE = n.STR_LINEA AND l.BLN_ACTIVO = 1))
-            THROW 50006, 'Hay lineas que no existen en TBL_VIV_LINEAS_CREDITO.', 1;
-        IF EXISTS (SELECT 1 FROM #NUEVO n WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_VIV_PRODUCTO_PLAZOS p
-                   WHERE p.STR_PRODUCTO = @PRODUCTO AND p.NUM_PLAZO = n.NUM_RANGO_PLAZO_INFERIOR AND p.BLN_ACTIVO = 1))
-            THROW 50007, 'Hay plazos que no existen en TBL_VIV_PRODUCTO_PLAZOS.', 1;
-
         BEGIN TRANSACTION;
-            SET @anteriores = (SELECT COUNT(*) FROM ADMMPP.TBL_VIV_TASAS_OPEX);
-            DELETE FROM ADMMPP.TBL_VIV_TASAS_OPEX;
-            -- Se guarda la escritura canonica del catalogo (la colacion por defecto no distingue mayusculas)
-            INSERT INTO ADMMPP.TBL_VIV_TASAS_OPEX
-                (STR_SEGMENTO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR, NUM_OPEX_EA, DTM_FECHA_CARGUE, STR_USUARIO_CARGUE)
-            SELECT s.STR_NOMBRE, l.STR_NOMBRE, n.NUM_RANGO_PLAZO_INFERIOR, n.NUM_RANGO_MONTO_INFERIOR, n.NUM_OPEX_EA, @ahora, @USUARIO
-            FROM #NUEVO n
-            JOIN ADMMPP.TBL_SEGMENTOS s ON s.STR_NOMBRE = n.STR_SEGMENTO
-            JOIN ADMMPP.TBL_VIV_LINEAS_CREDITO l ON l.STR_NOMBRE = n.STR_LINEA;
-            INSERT INTO ADMMPP.TBL_VIV_AUDITORIA_TASAS_OPEX
-                (DTM_FECHA_HORA, STR_USUARIO, STR_RESULTADO, STR_NOMBRE_ARCHIVO, NUM_REGISTROS_NUEVOS, NUM_REGISTROS_ANTERIORES)
-            VALUES (@ahora, @USUARIO, 'EXITOSO', @NOMBRE_ARCHIVO, @nuevos, @anteriores);
+        IF @truncate = 1 TRUNCATE TABLE ADMMPP.TBL_VIV_TASAS_OPEX;   -- solo despues de pasar todas las validaciones
+
+        -- 13. Insertar (NOT EXISTS sobre la misma llave)
+        INSERT INTO ADMMPP.TBL_VIV_TASAS_OPEX
+            (NUM_ID_SEGMENTO, NUM_ID_PRODUCTOS_TIPO_CREDITO, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR,
+             NUM_OPEX_EA, STR_USUARIO_CREACION, DTM_FECHA_CREACION)
+        SELECT m.NUM_ID_SEGMENTO, m.NUM_ID_PRODUCTOS_TIPO_CREDITO, m.NUM_RANGO_PLAZO_INFERIOR, m.NUM_RANGO_MONTO_INFERIOR,
+               CAST(m.NUM_OPEX_EA AS DECIMAL(9,6)), m.STR_USUARIO, m.DTM_FECHA
+        FROM #src_mapped m
+        WHERE NOT EXISTS (SELECT 1 FROM ADMMPP.TBL_VIV_TASAS_OPEX t
+                          WHERE t.NUM_ID_SEGMENTO = m.NUM_ID_SEGMENTO AND t.NUM_ID_PRODUCTOS_TIPO_CREDITO = m.NUM_ID_PRODUCTOS_TIPO_CREDITO
+                            AND t.NUM_RANGO_PLAZO_INFERIOR = m.NUM_RANGO_PLAZO_INFERIOR AND t.NUM_RANGO_MONTO_INFERIOR = m.NUM_RANGO_MONTO_INFERIOR);
+        SET @insertados = @@ROWCOUNT;
         COMMIT TRANSACTION;
 
-        SELECT @nuevos AS NUM_REGISTROS_CARGADOS, @anteriores AS NUM_REGISTROS_REEMPLAZADOS, @ahora AS DTM_FECHA_CARGUE;
+        -- 14. Salida de exito
+        SELECT CAST(1 AS BIT) AS ok, CAST(NULL AS NVARCHAR(4000)) AS message,
+               @insertados AS insertados, 0 AS actualizados, @insertados AS afectados;
     END TRY
     BEGIN CATCH
-        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;   -- todo o nada: la tabla queda como estaba
-        THROW;
+        IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        SELECT CAST(0 AS BIT) AS ok, ERROR_MESSAGE() AS message,
+               CAST(NULL AS INT) AS insertados, CAST(NULL AS INT) AS actualizados, CAST(NULL AS INT) AS afectados;
     END CATCH
 END;
 GO
