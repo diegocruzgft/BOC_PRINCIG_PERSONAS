@@ -9,11 +9,10 @@ from datetime import datetime, timezone
 from unittest import mock
 
 import support_ola4 as s
-from mpp_ola4 import config
-from mpp_ola4.adapters.in_memory import InMemoryOla4Repository
-from mpp_ola4.handlers import download_history
-from mpp_ola4.history import DownloadHistoryUseCase, Forbidden, add_months, validate_range
-from mpp_ola4.query_use_cases import InvalidRequest
+import config
+from api.parameters_administration_controller import get_audit
+from application.use_cases.get_audit_use_case import GetAuditUseCase, add_months, validate_range
+from domain.exceptions import Forbidden, InvalidRequest
 import local_runner_ola4
 
 ROL = "Administrador Pricing Personas"
@@ -30,7 +29,7 @@ def q(pt="pi_max_value", ini="2026-01-01", fin="2026-12-31"):
 
 class UseCaseTest(unittest.TestCase):
     def setUp(self):
-        self.repo = InMemoryOla4Repository()
+        self.repo = s.make_repos()["file_load_control"]
         r = self.repo
         r.add_value("pi_max_value", LI, "ana", 1.5, utc(2026, 3, 10, 15, 0, 0))
         r.add_value("pi_max_value", VIV, "beto", 2.25, utc(2026, 5, 1, 9, 30, 0))
@@ -38,7 +37,7 @@ class UseCaseTest(unittest.TestCase):
         r.add_value("usury_rate", LI, "ana", 20.5, utc(2026, 3, 10, 15, 0, 0))
 
     def run_uc(self, query, role=ROL):
-        return DownloadHistoryUseCase(self.repo).execute(query, role)
+        return GetAuditUseCase(self.repo).execute(query, role)
 
     def test_criterio1_columnas_y_orden_descendente_con_producto(self):
         out = self.run_uc(q())
@@ -62,23 +61,23 @@ class UseCaseTest(unittest.TestCase):
                 self.run_uc(q(bad))
 
     def test_s117_2_rango_inclusivo_en_hora_de_colombia(self):
-        repo = InMemoryOla4Repository()
+        repo = s.make_repos()["file_load_control"]
         repo.add_value("usury_rate", LI, "a", 1, utc(2026, 3, 2, 4, 59, 59))   # 01-mar 23:59:59 Colombia
         repo.add_value("usury_rate", LI, "b", 2, utc(2026, 3, 2, 5, 0, 0))     # 02-mar 00:00:00 Colombia
         repo.add_value("usury_rate", LI, "c", 3, utc(2026, 3, 3, 4, 59, 59))   # 02-mar 23:59:59 Colombia
         repo.add_value("usury_rate", LI, "d", 4, utc(2026, 3, 3, 5, 0, 0))     # 03-mar 00:00:00 Colombia
-        users = lambda ini, fin: [r[1] for r in s.read_xlsx(DownloadHistoryUseCase(repo).execute(q("usury_rate", ini, fin), ROL)["content"])[1:]]
+        users = lambda ini, fin: [r[1] for r in s.read_xlsx(GetAuditUseCase(repo).execute(q("usury_rate", ini, fin), ROL)["content"])[1:]]
         self.assertEqual(users("2026-03-02", "2026-03-02"), ["c", "b"])           # un solo dia, ambos extremos
         self.assertEqual(users("2026-03-01", "2026-03-02"), ["c", "b", "a"])
         self.assertEqual(users("2026-03-02", "2026-03-03"), ["d", "c", "b"])
 
     def test_incluye_el_dia_actual(self):
-        repo = InMemoryOla4Repository()
+        repo = s.make_repos()["file_load_control"]
         hoy = datetime.now(timezone.utc)
         repo.add_value("usury_rate", LI, "hoy", 5, hoy)
         from datetime import timedelta
         local = (hoy + timedelta(hours=-5)).date().isoformat()
-        out = DownloadHistoryUseCase(repo).execute(q("usury_rate", local, local), ROL)
+        out = GetAuditUseCase(repo).execute(q("usury_rate", local, local), ROL)
         self.assertEqual(out["registros"], 1)
 
     def test_s117_4_sin_datos_no_genera_archivo(self):
@@ -136,17 +135,17 @@ class UseCaseTest(unittest.TestCase):
 
 class SeedTest(unittest.TestCase):
     def test_sandbox_trae_historico_ficticio_y_reset_lo_restaura(self):
-        repo = InMemoryOla4Repository(seed_history=True)
-        out = DownloadHistoryUseCase(repo).execute(q("pi_max_value", "2026-01-01", "2026-12-31"), ROL)
+        repo = s.make_repos(seed_history=True)["file_load_control"]
+        out = GetAuditUseCase(repo).execute(q("pi_max_value", "2026-01-01", "2026-12-31"), ROL)
         self.assertEqual(out["registros"], 14)  # 2 productos x 7 cargues
-        self.assertEqual(DownloadHistoryUseCase(repo).execute(q("usury_rate", "2026-01-01", "2026-12-31"), ROL)["registros"], 7)
+        self.assertEqual(GetAuditUseCase(repo).execute(q("usury_rate", "2026-01-01", "2026-12-31"), ROL)["registros"], 7)
         repo.add_value("usury_rate", LI, "x", 1, utc(2026, 7, 1))
         repo.reset()
-        self.assertEqual(DownloadHistoryUseCase(repo).execute(q("usury_rate", "2026-01-01", "2026-12-31"), ROL)["registros"], 7)
+        self.assertEqual(GetAuditUseCase(repo).execute(q("usury_rate", "2026-01-01", "2026-12-31"), ROL)["registros"], 7)
 
     def test_datos_ficticios_cerca_de_medianoche_utc(self):
-        repo = InMemoryOla4Repository(seed_history=True)
-        rows = s.read_xlsx(DownloadHistoryUseCase(repo).execute(q("usury_rate", "2026-03-01", "2026-03-01"), ROL)["content"])
+        repo = s.make_repos(seed_history=True)["file_load_control"]
+        rows = s.read_xlsx(GetAuditUseCase(repo).execute(q("usury_rate", "2026-03-01", "2026-03-01"), ROL)["content"])
         self.assertEqual(len(rows) - 1, 1)  # el cargue del 02-mar 03:30 UTC cae el 01-mar en Colombia
         self.assertEqual(rows[1][2], "2026-03-01 22:30:00")
 
@@ -154,8 +153,8 @@ class SeedTest(unittest.TestCase):
 class HandlerAndHttpTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.repo = InMemoryOla4Repository(seed_history=True)
-        cls.srv = local_runner_ola4.serve(cls.repo, port=0)
+        cls.repos = s.make_repos(seed_history=True)
+        cls.srv = local_runner_ola4.serve(cls.repos, port=0)
         cls.base = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
@@ -165,7 +164,7 @@ class HandlerAndHttpTest(unittest.TestCase):
         cls.srv.server_close()
 
     def get(self, qs, rol=ROL):
-        req = urllib.request.Request(self.base + "/api/download-history?" + qs, headers={"X-Rol": rol} if rol else {})
+        req = urllib.request.Request(self.base + "/api/get-audit?" + qs, headers={"X-Rol": rol} if rol else {})
         try:
             with urllib.request.urlopen(req) as resp:
                 return resp.status, resp.headers, resp.read()
@@ -192,7 +191,7 @@ class HandlerAndHttpTest(unittest.TestCase):
         self.assertIn("json", h["Content-Type"])
 
     def test_handler_directo(self):
-        st, out = download_history(InMemoryOla4Repository(), q(), {"x-rol": ROL})
+        st, out = get_audit(s.make_repos(), q(), {"x-rol": ROL})
         self.assertEqual((st, out["sin_datos"]), (200, True))
 
 
