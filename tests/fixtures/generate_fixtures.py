@@ -9,8 +9,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "backend"))
 from xlsx_writer import build_xlsx  # noqa: E402
-from mpp_opex import config  # noqa: E402
-from mpp_opex.specs import SEED_PLAZOS, SPECS  # noqa: E402
+import config  # noqa: E402
+from api.home_loan_params_controller import LOAD_USE_CASES  # noqa: E402
+from infrastructure.repositories.in_memory_home_loan_param_repository import SEED_PLAZOS  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
 
@@ -54,12 +55,12 @@ FX = {
     "cor_pi_vivienda": dict(seed=16, keys=dict(
         segmento=SEGS, linea=LINS, rango_monto_inferior=[0, 50000000], rango_pi_inferior=[0.0, 0.05, 0.1],
         subrogacion=[True, "No"], estado_garantia=["Nuevo", "Usada"]),
-        values=lambda i, spec: {"cor_pi_ea": round(0.01 + 0.0025 * (i % 30), 4)}),
+        values=lambda i, attrs: {"cor_pi_ea": round(0.01 + 0.0025 * (i % 30), 4)}),
     # S015-1: llave de 7 campos (CA2). Subrogacion mezcla el booleano de Excel y el texto "No".
     "cor_score_vivienda": dict(seed=15, keys=dict(
         segmento=SEGS, linea=LINS, rango_plazo_inferior=[12, 60], rango_monto_inferior=[0, 50000000], rango_score_inferior=[0, 500],
         subrogacion=[True, "No"], estado_garantia=["Nuevo", "Usada"]),
-        values=lambda i, spec: {"cor_score_ea": round(0.02 + 0.0025 * (i % 30), 4)}),
+        values=lambda i, attrs: {"cor_score_ea": round(0.02 + 0.0025 * (i % 30), 4)}),
     # S019-1 / S019-2: reemplazo total; duplicados solo dentro del archivo. Plazos del catalogo de VIVIENDA.
     "otros_ing_egr_vivienda": dict(seed=19, keys=dict(
         segmento=SEGS, linea=LINS, rango_plazo_inferior=[60, 120, 180], rango_monto_inferior=[0, 50000000])),
@@ -68,7 +69,7 @@ FX = {
         segmento=SEGS, linea=LINS, destino=["DESTINO_FICTICIO_1", "DESTINO_FICTICIO_2"], tipo_tasa=["TASA_FICTICIA_FIJA", "TASA_FICTICIA_VARIABLE"],
         rango_score_inferior=[0, 500], rango_monto_inferior=[0, 50000000], rango_plazo_inferior=[60, 120],
         cluster=["CLUSTER_FICTICIO_A", "CLUSTER_FICTICIO_B"], rango_cluster=["RANGO_FICTICIO_1", "RANGO_FICTICIO_2"]),
-        values=lambda i, spec: {"rentabilidad_objetivo": round(0.05 + 0.0025 * (i % 20), 4), "cumplimiento_ro": round((i % 30 - 15) * 0.01, 4)}),
+        values=lambda i, attrs: {"rentabilidad_objetivo": round(0.05 + 0.0025 * (i % 20), 4), "cumplimiento_ro": round((i % 30 - 15) * 0.01, 4)}),
     # S014-1: llave Producto - Tipo Tasa - Plazo. Solo pares (producto, plazo) que existen en PRODUCTO_PLAZOS del sandbox.
     "factor_ajuste_ftp_vivienda": dict(seed=14, combos=lambda: [
         (prod, tipo, plazo) for prod, plazos in SEED_PLAZOS.items() for plazo in plazos
@@ -77,25 +78,27 @@ FX = {
 
 
 def ola2_rows(pt):
-    spec, fx = SPECS[pt], FX[pt]
-    combos = fx["combos"]() if "combos" in fx else list(itertools.product(*[fx["keys"][f] for f in spec.key_fields]))
+    load, fx = LOAD_USE_CASES[pt], FX[pt]
+    key_attrs = load.key_attrs()
+    value_attrs = [c.attr for c in load.COLUMNS if not c.key]
+    combos = fx["combos"]() if "combos" in fx else list(itertools.product(*[fx["keys"][f] for f in key_attrs]))
     rnd = random.Random(fx["seed"])
     if len(combos) > MAX_ROWS:
         combos = rnd.sample(combos, MAX_ROWS)
     rnd.shuffle(combos)
     rows = []
     for i, combo in enumerate(combos):
-        rec = dict(zip(spec.key_fields, combo))
-        rec.update(fx.get("values", lambda i, spec: {f: round((i % 40 - 20) * 0.005, 4) for f in spec.value_fields})(i, spec))
-        rows.append([rec[c.field] for c in spec.columns])
+        rec = dict(zip(key_attrs, combo))
+        rec.update(fx.get("values", lambda i, attrs: {f: round((i % 40 - 20) * 0.005, 4) for f in attrs})(i, value_attrs))
+        rows.append([rec[c.attr] for c in load.COLUMNS])
     return rows
 
 
 def ola2_files(pt):
-    spec = SPECS[pt]
-    cols, v = config.valid_columns(spec), ola2_rows(pt)
-    vi = next(i for i, c in enumerate(spec.columns) if not c.key)            # primera columna de valor
-    ii = next((i for i, c in enumerate(spec.columns) if c.kind == "int"), None)
+    load = LOAD_USE_CASES[pt]
+    cols, v = config.valid_columns(pt, [c.header for c in load.COLUMNS]), ola2_rows(pt)
+    vi = next(i for i, c in enumerate(load.COLUMNS) if not c.key)            # primera columna de valor
+    ii = next((i for i, c in enumerate(load.COLUMNS) if c.kind == "int"), None)
 
     def put(row, i, val):
         r = row[:]
@@ -116,7 +119,8 @@ def ola2_files(pt):
 def all_files():
     out = dict(files())
     for pt in FX:
-        out.update(ola2_files(pt))
+        if pt in LOAD_USE_CASES:  # solo los parametros ya registrados en el controlador
+            out.update(ola2_files(pt))
     return out
 
 

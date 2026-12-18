@@ -7,13 +7,13 @@ import urllib.error
 import urllib.request
 
 import support as s
-from mpp_opex.adapters.in_memory import InMemoryOpexViviendaRepository
+from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
 import local_runner
 
 
 class FixturesTest(unittest.TestCase):
     def run_file(self, name):
-        return s.load(InMemoryOpexViviendaRepository(), s.fixture(name))
+        return s.load(InMemoryOpexHomeLoanRepository(), s.fixture(name))
 
     def test_valido(self):
         r = self.run_file("opex_vivienda_valido.xlsx")
@@ -45,7 +45,7 @@ class FixturesTest(unittest.TestCase):
 class HttpRunnerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = local_runner.serve(InMemoryOpexViviendaRepository(), port=0)
+        cls.srv = local_runner.serve({"opex_vivienda": InMemoryOpexHomeLoanRepository()}, port=0)
         cls.base = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 

@@ -1,4 +1,4 @@
-"""Runner local (http.server, solo libreria estandar) que expone los mismos 3 endpoints sobre los mismos casos de uso,
+"""Runner local (http.server, solo libreria estandar) que expone los mismos endpoints sobre los mismos controladores y casos de uso,
 para usar el sandbox sin Azure Functions Core Tools. Sirve tambien la pantalla front/sandbox.
 Uso: python3 backend/local_runner.py   (puerto RUNNER_PORT, 8077 por defecto; solo 127.0.0.1)
 Extra solo del sandbox: GET /sandbox/meta (descripcion de los parametros), POST /sandbox/reset borra datos y auditoria (solo con repositorio en memoria)."""
@@ -10,14 +10,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mpp_opex import config  # noqa: E402
-from mpp_opex.handlers import get_audit, get_meta, get_params, load_params, update_param  # noqa: E402
-from mpp_opex.registry import build_repository  # noqa: E402
+import config  # noqa: E402
+from api.home_loan_params_controller import get_audit, get_meta, get_params, load_params, update_param  # noqa: E402
+from dependencies import build_repositories  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox")
 
 
-def make_handler(repo):
+def make_handler(repos):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status, body, ctype="application/json"):
             data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -31,9 +31,9 @@ def make_handler(repo):
             u = urlparse(self.path)
             q = dict(parse_qsl(u.query))
             if u.path == "/api/get-params":
-                return self._send(*get_params(repo, q))
+                return self._send(*get_params(repos, q))
             if u.path == "/api/get-audit":
-                return self._send(*get_audit(repo, q))
+                return self._send(*get_audit(repos, q))
             if u.path == "/sandbox/meta":
                 return self._send(*get_meta())
             name = "index.html" if u.path == "/" else os.path.basename(u.path)
@@ -48,9 +48,10 @@ def make_handler(repo):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if u.path == "/api/load-params":
                 headers = {k.lower(): v for k, v in self.headers.items()}
-                return self._send(*load_params(repo, dict(parse_qsl(u.query)), headers, body))
-            if u.path == "/sandbox/reset" and hasattr(repo, "reset"):
-                repo.reset()
+                return self._send(*load_params(repos, dict(parse_qsl(u.query)), headers, body))
+            if u.path == "/sandbox/reset" and all(hasattr(r, "reset") for r in repos.values()):
+                for r in repos.values():
+                    r.reset()
                 return self._send(200, {"ok": True})
             self._send(404, {"error": "no encontrado"})
 
@@ -59,7 +60,7 @@ def make_handler(repo):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if u.path == "/api/update-param":
                 headers = {k.lower(): v for k, v in self.headers.items()}
-                return self._send(*update_param(repo, dict(parse_qsl(u.query)), headers, body))
+                return self._send(*update_param(repos, dict(parse_qsl(u.query)), headers, body))
             self._send(404, {"error": "no encontrado"})
 
         def log_message(self, fmt, *args):
@@ -69,9 +70,9 @@ def make_handler(repo):
     return Handler
 
 
-def serve(repo=None, port=None):
+def serve(repos=None, port=None):
     port = int(config.env("RUNNER_PORT", "8077")) if port is None else port
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repo or build_repository()))
+    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repos or build_repositories()))
 
 
 if __name__ == "__main__":

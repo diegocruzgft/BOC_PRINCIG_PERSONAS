@@ -1,20 +1,20 @@
 import unittest
 
 import support as s
-from mpp_opex import handlers
-from mpp_opex.adapters.in_memory import InMemoryOpexViviendaRepository
+from api import home_loan_params_controller as handlers
+from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
 
 
 class QueryEndpointsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.repo = InMemoryOpexViviendaRepository()
+        cls.repo = InMemoryOpexHomeLoanRepository()
         r = s.load(cls.repo, s.fixture("opex_vivienda_valido.xlsx"), user="ana.ficticia")
         assert r.ok, r.errors
 
     def get(self, **q):
         q.setdefault("paramType", "opex_vivienda")
-        return handlers.get_params(self.repo, {k: str(v) for k, v in q.items()})
+        return handlers.get_params({"opex_vivienda": self.repo}, {k: str(v) for k, v in q.items()})
 
     def test_paginacion_10_por_pagina(self):
         st, p1 = self.get(page=1)
@@ -30,9 +30,9 @@ class QueryEndpointsTest(unittest.TestCase):
         self.assertEqual(keys[-1], ("SEG_FICTICIO_C", "LINEA_FICTICIA_2", 180, 50000000))
 
     def test_orden_numerico_no_alfabetico(self):
-        repo = InMemoryOpexViviendaRepository(plazos={"VIVIENDA": [60, 120]})
+        repo = InMemoryOpexHomeLoanRepository(plazos={"VIVIENDA": [60, 120]})
         s.load(repo, s.xlsx([s.row(plazo=120, monto=9), s.row(plazo=60, monto=100), s.row(plazo=60, monto=20)]))
-        got = [(i["rango_plazo_inferior"], i["rango_monto_inferior"]) for i in repo.query({}, 1, 10)[0]]
+        got = [(i.rango_plazo_inferior, i.rango_monto_inferior) for i in repo.get_all({}, 1, 10)[0]]
         self.assertEqual(got, [(60, 20), (60, 100), (120, 9)])
 
     def test_filtros_por_los_4_campos(self):
@@ -55,13 +55,13 @@ class QueryEndpointsTest(unittest.TestCase):
 
     def test_formato_opex_y_param_type(self):
         self.assertIsInstance(self.get()[1]["items"][0]["opex_ea"], str)
-        self.assertEqual(handlers.get_params(self.repo, {"paramType": "opex"})[0], 400)
+        self.assertEqual(handlers.get_params({"opex_vivienda": self.repo}, {"paramType": "opex"})[0], 400)
 
     def test_auditoria_paginada_mas_reciente_primero(self):
-        repo = InMemoryOpexViviendaRepository()
+        repo = InMemoryOpexHomeLoanRepository()
         s.load(repo, s.xlsx([s.row()]), user="u1")
         s.load(repo, s.xlsx([s.row(), s.row()]), user="u2")
-        st, a = handlers.get_audit(repo, {"paramType": "opex_vivienda"})
+        st, a = handlers.get_audit({"opex_vivienda": repo}, {"paramType": "opex_vivienda"})
         self.assertEqual(st, 200)
         self.assertEqual([x["usuario"] for x in a["items"]], ["u2", "u1"])
         self.assertEqual(a["items"][0]["resultado"], "RECHAZADO")

@@ -1,0 +1,16 @@
+"""Raiz de composicion: unico lugar que elige la implementacion de cada repositorio (no es una capa).
+SANDBOX_REPOSITORY=memory (por defecto, doble de pruebas) | sql (<Entidad>HomeLoanRepository sobre SQL Server).
+Devuelve un dict paramType -> repositorio, una entrada por parametro de Vivienda registrado."""
+import config
+from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
+from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
+
+# (repositorio SQL, doble en memoria) de cada parametro; un parametro nuevo se registra anadiendo una linea.
+REPOSITORIES = (
+    (OpexHomeLoanRepository, InMemoryOpexHomeLoanRepository),
+)
+
+
+def build_repositories():
+    use_sql = config.env("SANDBOX_REPOSITORY", "memory") == "sql"
+    return {sql_repo.PARAM_TYPE: (sql_repo if use_sql else memory_repo)() for sql_repo, memory_repo in REPOSITORIES}

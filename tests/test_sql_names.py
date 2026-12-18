@@ -1,0 +1,58 @@
+"""Estandar MPP de nombres: todo objeto de db/sql mide <= 30 caracteres, las vistas no llevan TOP ni ORDER BY, y los nombres que usan
+los repositorios (vista, SP, auditoria, columnas fisicas) existen en el SQL. Sin SQL Server: se revisa el texto de los scripts."""
+import glob
+import os
+import re
+import unittest
+
+import support as s
+import config
+from dependencies import REPOSITORIES
+
+SQL_DIR = os.path.join(s.ROOT, "db", "sql")
+
+
+def read_sql():
+    out = {}
+    for f in sorted(glob.glob(os.path.join(SQL_DIR, "*.sql"))):
+        with open(f, encoding="utf-8") as fh:
+            out[os.path.basename(f)] = re.sub(r"--.*", "", fh.read())
+    return out
+
+
+class SqlNamesTest(unittest.TestCase):
+    def test_todos_los_nombres_miden_30_o_menos(self):
+        names = set()
+        for text in read_sql().values():
+            for m in re.finditer(r"\b(?:ADMMPP(?:_PR)?\.)?((?:TBL|VW|SP|PK|UQ|DF|CK|FK|IX)_[A-Z0-9_]+|(?:STR|NUM|DTM|LOB|BIN|TST|BLN)_[A-Z0-9_]+)\b", text):
+                names.add(m.group(1))
+        self.assertGreater(len(names), 20)
+        self.assertEqual([n for n in sorted(names) if len(n) > 30], [])
+
+    def test_vistas_sin_top_ni_order_by(self):
+        for name, text in read_sql().items():
+            for view in re.findall(r"CREATE OR ALTER VIEW .*?;", text, re.S):
+                self.assertNotRegex(view, r"\bTOP\b|ORDER BY", name)
+                self.assertIn("ADMMPP_PR.VW_", view)
+
+    def test_objetos_de_cada_repositorio_existen_en_el_sql(self):
+        sql = "\n".join(read_sql().values())
+        for repo, _ in REPOSITORIES:
+            view = config.VIEWS_BY_PARAM_TYPE[repo.PARAM_TYPE]
+            for obj in (view, repo.SP_MERGE, repo.SP_REJECT, repo.AUDIT_TABLE) + ((repo.SP_UPDATE,) if repo.SP_UPDATE else ()):
+                self.assertIn(obj.split(".")[1], sql, (repo.PARAM_TYPE, obj))
+            for col, _attr in repo._COLUMNS:
+                self.assertIn(col, sql, (repo.PARAM_TYPE, col))
+            for obj in (repo.SP_MERGE, repo.SP_REJECT):
+                self.assertLessEqual(len(obj.split(".")[1]), 30, obj)
+
+    def test_sp_marcados_por_alinear(self):
+        for f in sorted(os.listdir(SQL_DIR)):
+            with open(os.path.join(SQL_DIR, f), encoding="utf-8") as fh:
+                text = fh.read()
+            if "CREATE OR ALTER PROCEDURE" in text:
+                self.assertIn("por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP", text, f)
+
+
+if __name__ == "__main__":
+    unittest.main()
