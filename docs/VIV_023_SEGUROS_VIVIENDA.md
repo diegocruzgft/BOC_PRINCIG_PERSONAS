@@ -10,7 +10,7 @@ Los supuestos S023-1 a S023-4 son **de trabajo, pendientes de validar con el neg
 | Capa | Archivo del sandbox | Cambio en el archivo real del banco (no disponible aquí) | Validación |
 | --- | --- | --- | --- |
 | SQL | `db/sql/14_tbl_viv_seguros.sql` | Crear `ADMMPP.TBL_VIV_SEGUROS` (tabla de Vivienda: módulo `VIV`; `NUM_ID_SEGURO` identidad, `STR_DESCRIPCION` VARCHAR(60), `BLN_ESTADO` BIT, `STR_DESCRIPCION_LLAVE` con índice único `UQ_VIV_SEGUROS_LLAVE`, `STR_USUARIO_ACTUALIZACION`, `DTM_FECHA_ACTUALIZACION`). Sin tabla hija ni FK: VIV_024 la creará | ESCRITO, NO EJECUTADO |
-| SQL | `15_vw_viv_seguros.sql`, `16_sp_merge_viv_seguros.sql` | Crear `ADMMPP_PR.VW_VIV_SEGUROS` (sin TOP ni ORDER BY) y `ADMMPP_PR.SP_MERGE_VIV_SEGUROS` (solo `C` y `U`; `D` lanza `ERR_SIN_BORRADO`; auditoría en la misma transacción — en el banco, la estándar `TBL_CONFIG_AUDITORIA_PARAMETROS`; marcado «por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP») | ESCRITO, NO EJECUTADO |
+| SQL | `15_vw_viv_seguros.sql`, `16_sp_crud_viv_seguros.sql` | Crear `ADMMPP_PR.VW_VIV_SEGUROS` (sin TOP ni ORDER BY) y `ADMMPP_PR.SP_CRUD_VIV_SEGUROS` (solo `C` y `U`; `D` lanza `ERR_SIN_BORRADO`; el SP valida la unicidad y emite `El seguro <descripción> ya existe.`; auditoría en la misma transacción — en el banco, la estándar `TBL_CONFIG_AUDITORIA_PARAMETROS`). **No es un SP de cargue** (sin cargue Excel): sigue el patrón de `SP_CRUD_VIV_USOS_VIVIENDA` y no los 14 pasos de `SP_MERGE_VIV_FACTOR_AJUSTE_FTP`. El script de ese patrón **no está disponible**: se desconocen la firma real, la forma de salida (fila `ok/message` o `THROW`) y la auditoría real | ESCRITO, NO EJECUTADO |
 | Domain | `backend/domain/entities/parameters_home_loan/home_loan_insurance.py` (`HomeLoanInsurance`) | Crear la entidad en `parameters_home_loan/` salvo que ya exista una equivalente (no visible aquí). `estado` es `bool` (BLN_ESTADO); el JSON de la API conserva `Activo`/`Inactivo` | VERIFICADO |
 | Repository | `infrastructure/repositories/home_loan_insurance_repository.py` (`HomeLoanInsuranceRepository`) + `in_memory_home_loan_insurance_repository.py` | Hereda `ParameterizedCrudSpRepository` -> `GenericCrudParametersRepository` (reutilizados por nombre); solo declara vista, SP y mapeo de columnas. Sin reglas de negocio | Doble en memoria: **VERIFICADO**. SQL: ESCRITO, NO EJECUTADO |
 | Use Case | los mismos casos de uso genéricos de TO_100 (`SaveEntityParamUseCase`, `DeleteEntityParamUseCase`, `GetEntityParams...`, catálogo, auditoría); la regla «sin borrado» (`deletable=False`), Estado obligatorio y catálogo de Activos están en ellos, configurados por `config.ADMIN_PARAMETERS["seguros_vivienda"]` | Registrar `seguros_vivienda` en `param_types_registry.py` y agregar la vista a `VIEWS_BY_PARAM_TYPE_CATALOGS` para el `catalog_father` de VIV_024 | **VERIFICADO** |
@@ -20,7 +20,7 @@ Los supuestos S023-1 a S023-4 son **de trabajo, pendientes de validar con el neg
 
 ## Criterios de la HU y dónde se cubren
 CA1 usuario, fecha y hora de la última actualización: columnas `usuario_actualizacion` / `fecha_actualizacion` (UTC) en la grilla.
-CA2 descripción única: `SaveEntityParamUseCase` (llave + `exists_description_key`; índice único del SP como defensa), mensaje S023-4. CA3 10 por página: `GetEntityParamsUseCase`. CA4 orden por Id ascendente. **CA5 (un cargue
+CA2 descripción única: `SaveEntityParamUseCase` (solo calcula la llave; la unicidad la valida el SP y emite el mensaje, que el repositorio propaga), mensaje S023-4. CA3 10 por página: `GetEntityParamsUseCase`. CA4 orden por Id ascendente. **CA5 (un cargue
 reemplaza lo anterior): no aplica** (S023-1; reemplazar rompería los Id que referencia VIV_024). CA6 modificar registros: `PUT save-record`.
 Campos: Id automático no editable, Descripción obligatoria hasta 60, Estado obligatorio Activo/Inactivo.
 
@@ -30,7 +30,7 @@ bandera `SEGURO_CATALOG_ONLY_ACTIVE=0` devuelve todos). La grilla sí muestra Ac
 que VIV_024 pueda mostrar el nombre del seguro de un Tipo Seguro ya creado aunque el seguro se haya inactivado.
 
 ## Nombres físicos (todos <= 30 caracteres)
-Antes -> ahora: `ADMMPP.TBL_SEGUROS_VIVIENDA` -> `ADMMPP.TBL_VIV_SEGUROS` (15); `ADMMPP.VW_SEGUROS_VIVIENDA` -> `ADMMPP_PR.VW_VIV_SEGUROS` (14); `SP_CRUD_SEGUROS_VIVIENDA` -> `SP_MERGE_VIV_SEGUROS` (20); `ID_SEGURO` -> `NUM_ID_SEGURO` (13); `DESCRIPCION` -> `STR_DESCRIPCION`; `ESTADO` (VARCHAR) -> `BLN_ESTADO` (BIT); `DESCRIPCION_LLAVE` (calculada) -> `STR_DESCRIPCION_LLAVE` (columna normal); `USUARIO_ACTUALIZACION` -> `STR_USUARIO_ACTUALIZACION` (25); `FECHA_ACTUALIZACION` -> `DTM_FECHA_ACTUALIZACION` (23); `PK_SEGUROS_VIVIENDA` -> `PK_VIV_SEGUROS`; `CK_SEGUROS_VIV_DESC` -> `CK_VIV_SEGUROS_DESC`; `CK_SEGUROS_VIV_ESTADO` eliminada (BIT); `UQ_SEGUROS_VIV_LLAVE` -> `UQ_VIV_SEGUROS_LLAVE`.
+Antes -> ahora: `ADMMPP.TBL_SEGUROS_VIVIENDA` -> `ADMMPP.TBL_VIV_SEGUROS` (15); `ADMMPP.VW_SEGUROS_VIVIENDA` -> `ADMMPP_PR.VW_VIV_SEGUROS` (14); `SP_CRUD_SEGUROS_VIVIENDA` -> `SP_CRUD_VIV_SEGUROS` (20, patrón `SP_CRUD_VIV_*`); `ID_SEGURO` -> `NUM_ID_SEGURO` (13); `DESCRIPCION` -> `STR_DESCRIPCION`; `ESTADO` (VARCHAR) -> `BLN_ESTADO` (BIT); `DESCRIPCION_LLAVE` (calculada) -> `STR_DESCRIPCION_LLAVE` (columna normal); `USUARIO_ACTUALIZACION` -> `STR_USUARIO_ACTUALIZACION` (25); `FECHA_ACTUALIZACION` -> `DTM_FECHA_ACTUALIZACION` (23); `PK_SEGUROS_VIVIENDA` -> `PK_VIV_SEGUROS`; `CK_SEGUROS_VIV_DESC` -> `CK_VIV_SEGUROS_DESC`; `CK_SEGUROS_VIV_ESTADO` eliminada (BIT); `UQ_SEGUROS_VIV_LLAVE` -> `UQ_VIV_SEGUROS_LLAVE`.
 
 ## Supuestos y decisiones
 | ID | Aplicación |
@@ -38,7 +38,7 @@ Antes -> ahora: `ADMMPP.TBL_SEGUROS_VIVIENDA` -> `ADMMPP.TBL_VIV_SEGUROS` (15); 
 | S023-1 | Sin cargue Excel: no hay endpoint de cargue para esta tabla |
 | S023-2 | Sin borrado físico: `DELETE` responde 405 `SIN_BORRADO` (en `DeleteEntityParamUseCase`; el SP y el doble en memoria también lo rechazan); se da de baja con Estado = Inactivo |
 | S023-3 (por confirmar) | Inactivar un seguro no toca nada más: los Tipo Seguro de VIV_024 se conservan y el seguro deja de ofrecerse en el catálogo. En el sandbox se verifica con una lista ficticia de dependientes que queda intacta; **no hay tabla de VIV_024 real para probarlo** |
-| S023-4 / S0 | Mensaje `El registro que intenta cargar ya existe para la llave <Descripción>`, sin distinguir mayúsculas ni espacios (lectura literal: se ignoran todos los espacios; bandera `DUP_IGNORE_ALL_SPACES`) |
+| S023-4 / S0 | Mensaje `El seguro <descripción> ya existe.` (patrón `El <entidad> <descripción> ya existe.` de `SP_CRUD_VIV_*`; antes: `El registro que intenta cargar ya existe para la llave <Descripción>`), emitido por el SP, sin distinguir mayúsculas ni espacios (lectura literal: se ignoran todos los espacios; bandera `DUP_IGNORE_ALL_SPACES`) |
 | Estado en el alta | El Estado es obligatorio también al crear (campo obligatorio de la HU); la pantalla propone Activo. Se acepta `activo`/`ACTIVO` y se guarda `Activo` |
 
 ## Preguntas abiertas (no inventadas)
@@ -57,7 +57,7 @@ seguros ficticios (`SEGURO FICTICIO A` a `K`; el K está Inactivo).
 | 1 | Grilla | Abrir la pantalla | 10 filas, «Página 1 de 2 (11 registros)», orden por Id, con Estado, usuario y fecha/hora UTC de la última actualización; no hay botón Eliminar |
 | 2 | Filtros | Escribir `ficticio c`; luego elegir Estado = Inactivo | 1 registro en cada caso |
 | 3 | Crear | Descripción `Seguro de vida`, Estado Activo, Guardar | «Registro creado con ID 12»; el Id no es editable |
-| 4 | Duplicado | Crear `SEGURO DE VIDA` y `Seguro deVida` | `El registro que intenta cargar ya existe para la llave SEGURO DE VIDA` (y la otra escritura); no se crea |
+| 4 | Duplicado | Crear `SEGURO DE VIDA` y `Seguro deVida` | `El seguro SEGURO DE VIDA ya existe.` (y la misma forma con la otra escritura digitada); no se crea |
 | 5 | Vacío / largo / sin estado | Descripción vacía; 61 caracteres | Errores de descripción obligatoria / máximo 60 |
 | 6 | Editar | Editar el ID 12, cambiar la descripción, Guardar | «Registro actualizado»; cambian usuario y fecha de actualización |
 | 7 | Inactivar | Editar el ID 12, Estado = Inactivo | Sigue en la grilla como Inactivo (no se borra) |
