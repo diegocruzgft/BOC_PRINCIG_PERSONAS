@@ -35,3 +35,5 @@ Rango_cluster; escala S020-2; ponderación S020-3). Pantalla: `http://127.0.0.1:
 `backend/config.py` (`cwp_flags()`, `RP_ACTUAL_FLAGS_JSON`; las aplica el caso de uso, no la base; rangos, catálogos y duplicados S0 v2 los valida el SP alineado al patrón real de 14 pasos). **87 pruebas** `unittest`, 8 Excel ficticios
 (`python3 tests/fixtures/generate_fixtures_rp_actual.py`). SQL `db/sql/20..24_*.sql` **no ejecutado**. Detalle: `docs/PUNTO_TECNICO_RP_ACTUAL_VIVIENDA.md`
 (modelado, supuestos, reestimación, preguntas abiertas), `docs/CAMBIOS_POR_CAPA_RP_ACTUAL.md`, `docs/GUIA_PRUEBAS_MANUALES_RP_ACTUAL.md`.
+
+**Plantilla de cargue (plantilla_backend_cargue v1, SF-216):** entidades `VivRpActual` (VIV_020) y `VivOpex` (VIV_018), repositorios `Viv*Repository`, casos de uso `LoadViv*UseCase` (columnas desde `ADMMPP.TBL_CONF_GRID`, scripts `db/sql/25_*` y `26_*`). Sustitutos de sandbox en `backend/utils/` y `generic_bulk_repository.py` (el código del equipo no está en este repo). El flujo HTTP del sandbox sigue usando los casos de uso anteriores.
