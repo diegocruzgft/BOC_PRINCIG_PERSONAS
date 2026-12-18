@@ -4,8 +4,6 @@ import unittest
 from unittest import mock
 
 import support_ola4 as s
-from mpp_ola4.adapters.in_memory import InMemoryOla4Repository
-from mpp_ola4.query_use_cases import GetCommercialPlantUseCase
 
 PT = "commercial_plant"
 MSG = "El registro que intenta cargar ya existe para la llave "
@@ -13,7 +11,7 @@ MSG = "El registro que intenta cargar ya existe para la llave "
 
 class LoadTest(unittest.TestCase):
     def setUp(self):
-        self.repo = InMemoryOla4Repository()
+        self.repo = s.make_repos()
 
     def load(self, rows, **kw):
         return s.load(self.repo, PT, s.xlsx(rows, s.PC_COLS), **kw)
@@ -33,7 +31,7 @@ class LoadTest(unittest.TestCase):
         self.assertEqual((e["codigo"], e["fila"], e["filas"]), ("LLAVE_DUPLICADA", 4, [2, 4]))
         self.assertEqual(e["mensaje"], MSG + "COM001")
         self.assertEqual(s.snapshot(self.repo, PT), before)  # no se cargo ninguna fila, ni siquiera las validas
-        self.assertEqual(self.repo.audit_rows(PT)[-1]["resultado"], "RECHAZADO")
+        self.assertEqual(self.repo["file_load_control"].get_loads(PT)[-1].resultado, "RECHAZADO")
 
     def test_duplicado_sin_distinguir_mayusculas_ni_espacios(self):
         for variante in ("com001", " COM001 ", "Com 001", "C O M0 01"):
@@ -76,19 +74,19 @@ class LoadTest(unittest.TestCase):
 
     def test_caida_de_repositorio_no_cambia_nada(self):
         self.load([s.pc_row("A")])
-        self.repo.fail_on_replace = True
+        self.repo[PT].fail_on_replace = True
         self.assertEqual(s.codes(self.load([s.pc_row("B")])), ["ERROR_REPOSITORIO"])
         self.assertEqual([x["codigo"] for x in s.snapshot(self.repo, PT)], ["A"])
 
 
 class GridTest(unittest.TestCase):
     def setUp(self):
-        self.repo = InMemoryOla4Repository()
+        self.repo = s.make_repos()
         r = s.load(self.repo, PT, s.fixture("planta_comercial_valida.xlsx"))
         self.assertTrue(r.ok, r.errors)
 
     def test_criterio2_orden_por_zona_ascendente_y_columnas_en_orden_actual(self):
-        out = GetCommercialPlantUseCase(self.repo).execute({})
+        out = s.get_params(self.repo, PT)
         zonas = [i["zona_comercial"] for i in out["items"]]
         self.assertEqual(zonas, sorted(zonas, key=str.casefold))
         self.assertEqual(zonas[0], "ZONA_CENTRO")
@@ -96,18 +94,17 @@ class GridTest(unittest.TestCase):
         self.assertEqual(list(out["items"][0])[:3], ["codigo", "usuario_comercial_originador", "zona_comercial"])  # orden de columnas intacto
 
     def test_orden_estable_dentro_de_una_zona_y_sin_distinguir_mayusculas(self):
-        repo = InMemoryOla4Repository()
+        repo = s.make_repos()
         s.load(repo, PT, s.xlsx([s.pc_row("B", zona="zona_b"), s.pc_row("A", zona="ZONA_A"), s.pc_row("C", zona="Zona_B"), s.pc_row("D", zona="ZONA_A")], s.PC_COLS))
         self.assertEqual([r["codigo"] for r in s.snapshot(repo, PT)], ["A", "D", "B", "C"])
 
     def test_paginacion_de_10(self):
-        uc = GetCommercialPlantUseCase(self.repo)
-        self.assertEqual([len(uc.execute({"page": p})["items"]) for p in (1, 2)], [10, 2])
+        self.assertEqual([len(s.get_params(self.repo, PT, page=p)["items"]) for p in (1, 2)], [10, 2])
 
 
 class FixturesTest(unittest.TestCase):
     def run_file(self, name):
-        return s.load(InMemoryOla4Repository(), PT, s.fixture(name))
+        return s.load(s.make_repos(), PT, s.fixture(name))
 
     def test_valida(self):
         self.assertEqual(self.run_file("planta_comercial_valida.xlsx").loaded, 12)
