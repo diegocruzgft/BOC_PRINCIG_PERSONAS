@@ -7,7 +7,6 @@ import urllib.error
 import urllib.request
 
 import support as s
-from infrastructure.repositories import in_memory_sp_merge_viv_tasas_opex as sp
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
 import local_runner
 
@@ -37,9 +36,9 @@ class FixturesTest(unittest.TestCase):
 
     def test_fuera_de_rango(self):
         r = self.run_file("opex_vivienda_fuera_de_rango.xlsx")
-        # el SP devuelve un solo mensaje (el del primer paso que falla): el valor 'abc' es error de tipo (paso 4)
-        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
-        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_REQUIRED)
+        # la entidad VivOpex valida fila por fila y para en la primera con error: fila 2 con OPEX 101
+        self.assertEqual(s.codes(r), ["VALIDATION_ERROR"])
+        self.assertEqual(r.errors[0]["mensaje"], "Error en la fila 2: El campo 'opex_ea' debe estar entre 0% y 100%.")
 
     def test_columna_duplicada(self):
         self.assertEqual(s.codes(self.run_file("opex_vivienda_columna_duplicada.xlsx")), ["COLUMNA_DUPLICADA"])

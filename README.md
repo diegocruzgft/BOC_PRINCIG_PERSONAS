@@ -13,7 +13,7 @@
 | `backend/local_runner.py` | Mismos 3 endpoints con `http.server` + sirve la pantalla del sandbox | Sí |
 | `front/*.snippet.ts` | Entrada Angular real (**no compilada**) | No |
 | `front/sandbox/` | Pantalla HTML+JS del sandbox (**no es el módulo real**) | Sintaxis JS verificada; flujo por HTTP verificado |
-| `tests/` | 43 pruebas `unittest`, generador y 6 Excel de prueba | Sí |
+| `tests/` | 66 pruebas `unittest`, generador y 6 Excel de prueba | Sí |
 | `docs/` | Guía de pruebas manuales, cambios por capa, punto técnico | - |
 
 ## Usar el sandbox (solo Python 3 estándar; no instala nada)

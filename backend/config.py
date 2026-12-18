@@ -33,4 +33,4 @@ def env(name, default=None):
 
 
 def producto_vivienda():
-    return env("PRODUCTO_VIVIENDA", "VIVIENDA")  # descripcion del producto (TBL_PRODUCTOS) que el backend envia en @items_json (Producto); el SP valida el plazo contra el
+    return env("PRODUCTO_VIVIENDA", "VIVIENDA")  # solo para el doble en memoria del SP: descripcion del producto de Vivienda (TBL_PRODUCTOS, NUM_ID_PRODUCTO = 3 en el SQL) que se usa cuando @items_json no trae Producto

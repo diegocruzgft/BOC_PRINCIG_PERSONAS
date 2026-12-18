@@ -1,9 +1,10 @@
 -- Cargue masivo de OPEX Vivienda (HU-VIV_018). Sigue el patron de SP_MERGE_VIV_FACTOR_AJUSTE_FTP (BD real MPP): contrato,
 -- los 14 pasos en orden y mensaje de duplicado S0 v2. Se sigue SOLO el patron documentado; el script del banco no se copia.
 -- SQL escrito y NO ejecutado (no hay SQL Server en el entorno de construccion).
---  * @items_json: arreglo JSON con propiedades PascalCase: Producto, Segmento, Linea, RangoPlazoInferior,
---    RangoMontoInferior, OpexEa, UserName, ProcessedDate. Producto lo agrega el backend (configuracion PRODUCTO_VIVIENDA)
---    porque el Excel de la HU no trae producto y el plazo se valida por producto (paso 9).
+--  * @items_json: arreglo JSON con propiedades PascalCase: Segmento, Linea, RangoPlazoInferior, RangoMontoInferior,
+--    OpexEa, UserName, ProcessedDate (las que envia VivOpex.to_dict()). Producto es OPCIONAL: el Excel de la HU no trae
+--    producto, asi que si falta se usa el producto de Vivienda (ADMMPP.TBL_PRODUCTOS, NUM_ID_PRODUCTO = 3) y el plazo se
+--    valida contra ese producto (paso 9). Plazo y monto pueden llegar como numero JSON con decimales (60.0): se aceptan si son enteros.
 --  * @truncate = 1 -> reemplazo total (lo usa el cargue de la HU); 0 -> solo inserta lo que no existe.
 --  * Salida SIEMPRE una fila: ok, message, insertados, actualizados, afectados. Error: ok = 0, message y contadores NULL.
 --    Exito: ok = 1, message NULL. Las validaciones no lanzan errores: SELECT + RETURN.
@@ -41,11 +42,13 @@ BEGIN
         DTM_FECHA                DATETIME2(3)  NOT NULL
     );
     INSERT INTO #src (STR_PRODUCTO, STR_SEGMENTO, STR_LINEA, NUM_RANGO_PLAZO_INFERIOR, NUM_RANGO_MONTO_INFERIOR, NUM_OPEX_EA, STR_USUARIO, DTM_FECHA)
-    SELECT NULLIF(LTRIM(RTRIM(j.Producto)), ''),
+    SELECT COALESCE(NULLIF(LTRIM(RTRIM(j.Producto)), ''), (SELECT TOP (1) STR_DESCRIPCION FROM ADMMPP.TBL_PRODUCTOS WHERE NUM_ID_PRODUCTO = 3)),
            NULLIF(LTRIM(RTRIM(j.Segmento)), ''),
            NULLIF(LTRIM(RTRIM(j.Linea)), ''),
-           TRY_CONVERT(INT,    NULLIF(LTRIM(RTRIM(j.RangoPlazoInferior)), '')),
-           TRY_CONVERT(BIGINT, NULLIF(LTRIM(RTRIM(j.RangoMontoInferior)), '')),
+           CASE WHEN TRY_CONVERT(DECIMAL(38,6), NULLIF(LTRIM(RTRIM(j.RangoPlazoInferior)), '')) = FLOOR(TRY_CONVERT(DECIMAL(38,6), NULLIF(LTRIM(RTRIM(j.RangoPlazoInferior)), '')))
+                THEN TRY_CONVERT(INT, TRY_CONVERT(DECIMAL(38,6), NULLIF(LTRIM(RTRIM(j.RangoPlazoInferior)), ''))) END,
+           CASE WHEN TRY_CONVERT(DECIMAL(38,6), NULLIF(LTRIM(RTRIM(j.RangoMontoInferior)), '')) = FLOOR(TRY_CONVERT(DECIMAL(38,6), NULLIF(LTRIM(RTRIM(j.RangoMontoInferior)), '')))
+                THEN TRY_CONVERT(BIGINT, TRY_CONVERT(DECIMAL(38,6), NULLIF(LTRIM(RTRIM(j.RangoMontoInferior)), ''))) END,
            CAST(TRY_CONVERT(DECIMAL(18,12), NULLIF(LTRIM(RTRIM(REPLACE(REPLACE(j.OpexEa, '%', ''), ',', '.'))), '')) / 100.0 AS DECIMAL(20,14)),
            COALESCE(NULLIF(LTRIM(RTRIM(j.UserName)), ''), SUSER_SNAME()),
            COALESCE(TRY_CONVERT(DATETIME2(3), j.ProcessedDate), SYSDATETIME())

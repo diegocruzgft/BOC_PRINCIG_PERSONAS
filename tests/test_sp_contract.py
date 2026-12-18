@@ -1,5 +1,6 @@
 """Guarda de texto: el doble del SP y el SQL real del SP no deben divergir. No ejecuta SQL (no hay SQL Server): solo
 comprueba que cada mensaje del doble esta en db/sql/05_sp_merge_viv_tasas_opex.sql y que el SQL sigue el patron."""
+import json
 import os
 import re
 import unittest
@@ -41,6 +42,17 @@ class SpContractTextTest(unittest.TestCase):
         for obj in ("ADMMPP.TBL_PRODUCTOS", "ADMMPP.TBL_PRODUCTO_PLAZOS", "STR_DESCRIPCION", "NUM_ID_PRODUCTOS_TIPO_CREDITO"):
             self.assertIn(obj, SQL)
         self.assertNotIn("TBL_VIV_PRODUCTO_PLAZOS", SQL)
+
+    def test_producto_opcional_y_plazo_entero_decimal(self):
+        self.assertIn("NUM_ID_PRODUCTO = 3", SQL)
+        self.assertIn("FLOOR(TRY_CONVERT(DECIMAL(38,6)", SQL)
+
+    def test_script_tbl_conf_grid_idempotente_con_las_columnas_de_la_hu(self):
+        grid = open(os.path.join(s.ROOT, "db", "sql", "06_tbl_conf_grid_viv_opex.sql"), encoding="utf-8").read()
+        self.assertIn("MERGE ADMMPP.TBL_CONF_GRID", grid)
+        self.assertIn("'viv_opex'", grid)
+        match = re.search(r"N'(\[.*?\])'", grid)
+        self.assertEqual(json.loads(match.group(1)), s.COLS)
 
 
 if __name__ == "__main__":

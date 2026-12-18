@@ -1,21 +1,20 @@
-"""Caso de uso de cargue masivo OPEX Vivienda (patron de load_opex_params_use_case.py; el codigo real no esta
-disponible, este es codigo propio del sandbox). Valida SOLO lo que el SP no puede cubrir: lectura y estructura del Excel
-(archivo ilegible, encabezados faltantes o duplicados, sin registros). Todo lo demas (obligatorios y tipos, rangos,
-catalogos, plazos, duplicados, S0 v2) lo valida SP_MERGE_VIV_TASAS_OPEX (pasos 1 a 11); aqui se arma @items_json y se
-interpreta ok/message del SP. Reemplazo total (@truncate = 1) solo si TODO valida. Sin SQL, sin Azure Functions."""
+"""Fachada de la API para el cargue masivo OPEX Vivienda. La logica de cargue es la de la plantilla (LoadVivOpexUseCase,
+en load_viv_opex_use_case.py: columnas de TBL_CONF_GRID, entidad VivOpex por fila, bulk_upsert al SP). Esta clase solo adapta
+ese caso de uso al contrato de la API del sandbox (LoadResult con codigo/mensaje/fila) y escribe la auditoria app-side
+(exitoso o rechazado). Todo lo que el SP valida (obligatorios y tipos, catalogos, plazos, duplicados, S0 v2) sigue en
+SP_MERGE_VIV_TASAS_OPEX. Reemplazo total (truncate = 1) solo si TODO valida. Sin SQL, sin Azure Functions."""
 import logging
+import re
 import unicodedata
 from dataclasses import dataclass, field
-import json
-import re
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
-import config
-from domain.exceptions import RepositoryError
+from application.use_cases.load_viv_opex_use_case import LoadVivOpexUseCase
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
-from utils.xlsx_reader import XlsxError, read_rows
+from utils.errors import AppError
+from utils.time import get_current_date
 
 log = logging.getLogger(__name__)
 
@@ -50,10 +49,6 @@ def norm(value):
     return unicodedata.normalize("NFC", str(value)).strip()
 
 
-def is_blank(v):
-    return v is None or (isinstance(v, str) and v.strip() == "")
-
-
 def parse_int(v, upper):
     """-> (valor, error). Entero >= 0 (plazo y monto de la HU). Acepta 12, '12', 12.0; rechaza 12.5, 'abc'."""
     if isinstance(v, bool):
@@ -80,80 +75,42 @@ def format_opex(d):
     return format(Decimal(d).normalize(), "f")
 
 
-def cell_text(v):
-    """Celda del Excel -> texto para @items_json (el SP convierte con TRY_CONVERT). Los enteros guardados como float
-    (12.0) se envian como entero; el resto se envia tal cual (el SP rechaza lo que no sea del tipo)."""
-    if v is None or (isinstance(v, str) and v.strip() == ""):
-        return None
-    if isinstance(v, bool):
-        return str(v)
-    if isinstance(v, float):
-        return str(int(v)) if v.is_integer() else format(Decimal(repr(v)), "f")
-    return norm(v)
-
-
-def read_items(data, user, processed_at):
-    """bytes xlsx -> (items para @items_json, errores de estructura). Si hay errores NO se llama al SP."""
-    try:
-        rows = read_rows(data)
-    except XlsxError as exc:
-        return [], [err("ESTRUCTURA_INVALIDA", str(exc))]
-    start = next((i for i, r in enumerate(rows) if any(not is_blank(c) for c in r)), None)
-    if start is None:
-        return [], [err("ESTRUCTURA_INVALIDA", "El archivo esta vacio")]
-    header_row = start + 1  # numero de fila Excel del encabezado
-    header = [None if is_blank(c) else norm(c) for c in rows[start]]
-    seen, dups = {}, []
-    for i, name in enumerate(header):
-        if name is None:
-            continue
-        if name in seen and name not in dups:
-            dups.append(name)
-        seen.setdefault(name, i)
-    errors = [err("COLUMNA_DUPLICADA", "La columna '%s' esta duplicada en el archivo" % n, fila=header_row, columna=n)
-              for n in dups]
-    valid = config.CONFIG_JSON_OPEX_VIVIENDA["VALID_COLUMNS"]
-    errors += [err("COLUMNA_FALTANTE", "Falta la columna obligatoria '%s'" % c, fila=header_row, columna=c)
-               for c in valid if norm(c) not in seen]
-    if errors:
-        return [], errors
-    idx = {config.COLUMN_TO_FIELD[c]: seen[norm(c)] for c in valid}  # columnas adicionales: se ignoran
-    items = []
-    for row in rows[start + 1:]:
-        cells = {f: (row[i] if i < len(row) else None) for f, i in idx.items()}
-        if all(is_blank(c) for c in cells.values()):
-            continue
-        items.append({"Producto": config.producto_vivienda(), "Segmento": cell_text(cells["segmento"]),
-                      "Linea": cell_text(cells["linea"]), "RangoPlazoInferior": cell_text(cells["rango_plazo_inferior"]),
-                      "RangoMontoInferior": cell_text(cells["rango_monto_inferior"]), "OpexEa": cell_text(cells["opex_ea"]),
-                      "UserName": user, "ProcessedDate": processed_at.strftime("%Y-%m-%dT%H:%M:%S.000")})
-    if not items:
-        return [], [err("ESTRUCTURA_INVALIDA", "El archivo no tiene registros")]
-    return items, []
 
 
 class LoadOpexHomeLoanParamsUseCase:
+    # AppError.code del caso de uso -> codigo del contrato de la API
+    CODE_MAP = {"PARSE_ERROR": "ESTRUCTURA_INVALIDA", "BAD_REQUEST": "ESTRUCTURA_INVALIDA", "DB_WRITE_ERROR": "ERROR_REPOSITORIO"}
+
     def __init__(self, repository: OpexHomeLoanRepository):
         self.repo = repository
 
     def execute(self, file_bytes, file_name, user):
-        processed_at = datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None)
-        items, errors = read_items(file_bytes, user, processed_at)
-        if errors:
-            return self._reject(user, file_name, errors)
+        processed_at = get_current_date()
         try:
-            sp = self.repo.merge(json.dumps(items, ensure_ascii=False), True, user, file_name, processed_at)
-        except RepositoryError as exc:
+            previous = self.repo.count_all()
+            inserted = LoadVivOpexUseCase(self.repo).execute(file_bytes, user, file_name or "archivo.xlsx")
+        except AppError as exc:
+            return self._reject(exc, user, file_name, processed_at)
+        except Exception as exc:  # fallo de lectura de la tabla previa
             log.error("Fallo de repositorio en cargue: %s", exc)
             return LoadResult(False, errors=[err("ERROR_REPOSITORIO", "No se pudo guardar el cargue; no se modifico la informacion")])
-        if not sp.ok:  # el repositorio ya audito el rechazo con el message del SP
-            code = "LLAVE_DUPLICADA" if (sp.message or "").startswith(DUP_PREFIX) else "VALIDACION_SP"
-            return LoadResult(False, errors=[err(code, sp.message)])
-        return LoadResult(True, sp.insertados, sp.registros_anteriores, [], iso(sp.fecha_hora))
+        self._audit(user, file_name, processed_at, True, inserted, previous, None)
+        return LoadResult(True, inserted, previous, [], iso(processed_at))
 
-    def _reject(self, user, file_name, errors):
-        try:
-            self.repo.log_rejection(user, file_name, "; ".join(e["mensaje"] for e in errors[:5]))
-        except Exception:  # la auditoria del rechazo no debe tapar el error de validacion
-            log.exception("No se pudo auditar el cargue rechazado")
-        return LoadResult(False, errors=errors)
+    def _reject(self, exc, user, file_name, processed_at):
+        details = exc.details or {}
+        if exc.code == "DB_WRITE_ERROR":  # la base no se modifico y no hubo respuesta del SP: no se audita
+            log.error("Fallo de repositorio en cargue: %s", details.get("reason"))
+            return LoadResult(False, errors=[err("ERROR_REPOSITORIO", "No se pudo guardar el cargue; no se modifico la informacion")])
+        if details.get("source") == "stored_procedure":
+            code = "LLAVE_DUPLICADA" if (exc.message or "").startswith(DUP_PREFIX) else "VALIDACION_SP"
+        else:
+            code = self.CODE_MAP.get(exc.code, exc.code)
+        self._audit(user, file_name, processed_at, False, None, None, exc.message)
+        return LoadResult(False, errors=[err(code, exc.message, fila=details.get("fila_excel"), columna=details.get("field") or details.get("column"))])
+
+    def _audit(self, user, file_name, processed_at, ok, inserted, previous, detail):
+        try:  # la auditoria no debe tapar el resultado del cargue (el SP ya hizo su commit o rollback)
+            self.repo.log_audit(user, file_name, processed_at, ok, inserted, previous, detail)
+        except Exception:
+            log.exception("No se pudo escribir la auditoria del cargue")

@@ -25,7 +25,6 @@ MSG_DUP = "El registro que intenta cargar ya existe para la llave "   # S0 v2
 
 INT_MAX = 2**31 - 1
 BIGINT_MAX = 2**63 - 1
-_INT = re.compile(r"[+-]?\d+")
 _DEC = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)")
 
 
@@ -38,11 +37,14 @@ def _text(v):
 
 
 def _try_int(v, upper):
-    """TRY_CONVERT(INT/BIGINT, NULLIF(LTRIM(RTRIM(x)), ''))"""
+    """TRY_CONVERT(INT/BIGINT, TRY_CONVERT(DECIMAL(38,6), NULLIF(LTRIM(RTRIM(x)), ''))) solo si el decimal es entero"""
     s = _text(v)
-    if s is None or not _INT.fullmatch(s):
+    if s is None or not _DEC.fullmatch(s):
         return None
-    n = int(s)
+    d = Decimal(s)
+    if d != d.to_integral_value():   # '60.0' es entero (el backend envia numeros JSON como float); '12.5' no
+        return None
+    n = int(d)
     return n if -upper - 1 <= n <= upper else None
 
 
@@ -68,9 +70,10 @@ def _fail(msg):
     return SpLoadResult(False, msg)
 
 
-def run(items_json, truncate, *, productos, segmentos, lineas, table, now):
+def run(items_json, truncate, *, productos, segmentos, lineas, table, now, producto_default):
     """productos: {descripcion: 'p1;p2;...'} (TBL_PRODUCTOS + TBL_PRODUCTO_PLAZOS); segmentos / lineas: listas de
-    descripciones activas; table: lista de dicts (TBL_VIV_TASAS_OPEX, con 'fraction'); now: datetime UTC.
+    descripciones activas; table: lista de dicts (TBL_VIV_TASAS_OPEX, con 'fraction'); now: datetime UTC;
+    producto_default: descripcion del producto de Vivienda (TBL_PRODUCTOS, NUM_ID_PRODUCTO = 3 en el SQL) que se usa cuando el JSON no trae Producto.
     -> (SpLoadResult, filas_nuevas | None). El llamador reemplaza la tabla solo si ok (atomicidad = transaccion)."""
     # 1. JSON valido
     try:
@@ -90,7 +93,7 @@ def run(items_json, truncate, *, productos, segmentos, lineas, table, now):
             date = datetime.fromisoformat(raw_date) if raw_date else now
         except ValueError:
             date = now
-        src.append({"producto": _text(j.get("Producto")), "segmento": _text(j.get("Segmento")), "linea": _text(j.get("Linea")),
+        src.append({"producto": _text(j.get("Producto")) or producto_default, "segmento": _text(j.get("Segmento")), "linea": _text(j.get("Linea")),
                     "plazo": _try_int(j.get("RangoPlazoInferior"), INT_MAX), "monto": _try_int(j.get("RangoMontoInferior"), BIGINT_MAX),
                     "fraction": _try_fraction(j.get("OpexEa")), "usuario": _text(j.get("UserName")) or "SUSER_SNAME", "fecha": date})
     # 3. Sin registros

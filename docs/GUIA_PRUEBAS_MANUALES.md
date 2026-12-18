@@ -24,4 +24,4 @@ Ejecutar `db/sql/*.sql` en SQL Server (la replica de `TBL_PRODUCTOS` y `TBL_PROD
 `function_app.py` con Azure Functions Core Tools (`SANDBOX_REPOSITORY=sql`); compilar la entrada Angular en el módulo real;
 autenticación/roles reales; archivos de más de 20.000 filas (Blob); volúmenes.
 
-Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v` (43 pruebas).
+Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v` (66 pruebas).
