@@ -1,10 +1,10 @@
-"""Casos de uso de consulta: grilla (get-params) y auditoria (get-audit). Solo lectura."""
-from . import config
-from .domain import format_opex, parse_int, norm, INT32_MAX, INT64_MAX
+"""Caso de uso de consulta de la grilla OPEX Vivienda (get-params). Solo lectura. Sin SQL."""
+import dataclasses
 
-
-class InvalidRequest(Exception):
-    pass
+import config
+from application.use_cases.load_opex_home_loan_params_use_case import INT32_MAX, INT64_MAX, format_opex, iso, norm, parse_int
+from domain.exceptions import InvalidRequest
+from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
 
 
 def parse_page(value):
@@ -17,13 +17,13 @@ def parse_page(value):
     return page
 
 
-def _paged(items, total, page, size):
+def paged(items, total, page, size):
     return {"items": items, "page": page, "page_size": size, "total": total,
             "total_pages": max(1, -(-total // size))}
 
 
-class GetParamsUseCase:
-    def __init__(self, repository):
+class GetOpexHomeLoanParamsUseCase:
+    def __init__(self, repository: OpexHomeLoanRepository):
         self.repo = repository
 
     def execute(self, query):
@@ -43,18 +43,9 @@ class GetParamsUseCase:
             if e:
                 raise InvalidRequest("El filtro %s %s" % (f, e))
             filters[f] = n
-        rows, total = self.repo.query(filters, page, config.PAGE_SIZE)
-        items = [dict(r, opex_ea=format_opex(r["opex_ea"])) for r in rows]
-        out = _paged(items, total, page, config.PAGE_SIZE)
-        out["ultimo_cargue"] = self.repo.get_last_load()  # CA1: usuario, fecha y hora (UTC)
+        rows, total = self.repo.get_all(filters, page, config.PAGE_SIZE)
+        items = [dict(dataclasses.asdict(r), opex_ea=format_opex(r.opex_ea), fecha_cargue=iso(r.fecha_cargue)) for r in rows]
+        out = paged(items, total, page, config.PAGE_SIZE)
+        last = self.repo.get_last_load()  # CA1: usuario, fecha y hora (UTC)
+        out["ultimo_cargue"] = {"usuario": last.usuario, "fecha_hora": iso(last.fecha_hora)} if last else None
         return out
-
-
-class GetAuditUseCase:
-    def __init__(self, repository):
-        self.repo = repository
-
-    def execute(self, query):
-        page = parse_page(query.get("page"))
-        rows, total = self.repo.get_audit(page, config.PAGE_SIZE)
-        return _paged(rows, total, page, config.PAGE_SIZE)

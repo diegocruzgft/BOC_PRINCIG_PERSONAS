@@ -1,23 +1,26 @@
-"""Logica pura de HU-VIV_018: validacion del archivo y formato de valores. Sin acceso a disco, red ni base de datos."""
+"""Caso de uso de cargue masivo OPEX Vivienda (patron de load_opex_params_use_case.py; el codigo real no esta
+disponible, este es codigo propio del sandbox). Aqui viven TODAS las reglas de negocio del cargue (estructura del
+archivo, tipos, rangos, catalogos, llave duplicada); el repositorio solo accede a datos.
+Reemplazo total solo si TODO valida; un cargue fallido no cambia nada. Sin SQL, sin Azure Functions."""
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
+from typing import List, Optional
 
-from . import config
-from .xlsx_reader import XlsxError, read_rows
+import config
+from domain.entities.parameters_home_loan.opex_home_loan import OpexHomeLoan
+from domain.exceptions import RepositoryError
+from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
+from utils.xlsx_reader import XlsxError, read_rows
+
+log = logging.getLogger(__name__)
 
 INT32_MAX = 2**31 - 1
 INT64_MAX = 2**63 - 1
 DUP_MESSAGE = "El registro que intenta cargar ya existe para la llave {key}"  # S0: pendiente de validacion del negocio
-
-
-@dataclass
-class Catalogs:
-    """Valores vigentes leidos de la base (nunca listas fijas)."""
-    segmentos: list
-    lineas: list
-    plazos: set
 
 
 @dataclass
@@ -26,11 +29,16 @@ class LoadResult:
     loaded: int = 0
     replaced: int = 0
     errors: list = field(default_factory=list)
-    fecha_hora: str = None
+    fecha_hora: Optional[str] = None
 
     def to_dict(self):
         return {"ok": self.ok, "registros_cargados": self.loaded, "registros_reemplazados": self.replaced,
                 "errores": self.errors, "fecha_hora": self.fecha_hora}
+
+
+def iso(dt: Optional[datetime]) -> Optional[str]:
+    """Formato de fecha del contrato de la API (UTC, AAAA-MM-DDThh:mm:ssZ)."""
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ") if dt else None
 
 
 def err(code, message, fila=None, columna=None):
@@ -102,7 +110,8 @@ def key_text(rec):
 
 
 def validate_file(data, catalogs):
-    """bytes xlsx + catalogos -> (registros, errores). Si errores no esta vacia NO se debe cargar nada."""
+    """bytes xlsx + catalogos -> (registros: lista de OpexHomeLoan, errores).
+    Si errores no esta vacia NO se debe cargar nada."""
     try:
         rows = read_rows(data)
     except XlsxError as exc:
@@ -141,7 +150,8 @@ def validate_file(data, catalogs):
         for f, col in zip(config.COLUMN_TO_FIELD.values(), valid):
             if is_blank(cells[f]):
                 row_errors.append(err("VALOR_AUSENTE", "El campo '%s' es obligatorio" % col, columna=col))
-        for f, col, catalog, label in (("segmento", valid[0], cat_seg, "SEGMENTOS"), ("linea", valid[1], cat_lin, "LINEAS_CREDITO")):
+        for f, col, catalog, label in (("segmento", valid[0], cat_seg, "SEGMENTOS"),
+                                       ("linea", valid[1], cat_lin, "LINEAS_CREDITO")):
             if not is_blank(cells[f]):
                 text = norm(cells[f])
                 rec[f] = catalog.get(text.casefold())
@@ -179,5 +189,30 @@ def validate_file(data, catalogs):
             break
     if not errors and not records:
         return [], [err("ESTRUCTURA_INVALIDA", "El archivo no tiene registros")]
-    return ([] if errors else records), errors
+    if errors:
+        return [], errors
+    return [OpexHomeLoan(**r) for r in records], []
 
+
+class LoadOpexHomeLoanParamsUseCase:
+    def __init__(self, repository: OpexHomeLoanRepository):
+        self.repo = repository
+
+    def execute(self, file_bytes, file_name, user):
+        catalogs = self.repo.get_catalogs(config.producto_vivienda())
+        records, errors = validate_file(file_bytes, catalogs)
+        if errors:
+            return self._reject(user, file_name, errors)
+        try:
+            audit = self.repo.replace_all(records, user, file_name)
+        except RepositoryError as exc:
+            log.error("Fallo de repositorio en cargue: %s", exc)
+            return self._reject(user, file_name, [err("ERROR_REPOSITORIO", "No se pudo guardar el cargue; no se modifico la informacion")])
+        return LoadResult(True, audit.registros_nuevos, audit.registros_anteriores, [], iso(audit.fecha_hora))
+
+    def _reject(self, user, file_name, errors):
+        try:
+            self.repo.log_rejection(user, file_name, "; ".join(e["mensaje"] for e in errors[:5]))
+        except Exception:  # la auditoria del rechazo no debe tapar el error de validacion
+            log.exception("No se pudo auditar el cargue rechazado")
+        return LoadResult(False, errors=errors)
