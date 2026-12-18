@@ -1,7 +1,10 @@
 """Suite comun de los parametros de cargue Excel de la Ola 2 (VIV_022, 016, 015, 019, 021, 014). Cada HU la hereda y declara
 sus datos (tipo, total, mensaje de duplicado, orden, filtros). Cubre lo que pide la peticion: cargue valido, duplicado,
 columna faltante, columna extra, valor fuera de rango; mas columna duplicada, reemplazo total, cargue fallido sin efecto,
-paginacion, orden, filtros, catalogos contra el repositorio y ausencia de endpoints de edicion (si la HU es solo Excel)."""
+paginacion, orden, filtros, catalogos contra el repositorio y ausencia de endpoints de edicion (si la HU es solo Excel).
+Alineada al SP real (SP_MERGE_VIV_FACTOR_AJUSTE_FTP): el caso de uso solo valida la estructura del Excel; los tipos, rangos, catalogos y
+duplicados los valida el SP (su doble en memoria) y devuelve UN mensaje (el del primer paso que falla), sin numero de fila. El mensaje de
+duplicado es el de cada HU (S0 v2 en los SP nuevos; el de su SP real en VIV_014, VIV_015 y VIV_016)."""
 import json
 import threading
 import unittest
@@ -59,6 +62,18 @@ class ParamSuite:
     def load(self, repo, data, **kw):
         return s.load(repo, data, param_type=self.PT, **kw)
 
+    def sp_message(self, rows, repo=None, **kw):
+        """Carga un Excel con `rows` y exige UN rechazo del SP (VALIDACION_SP, sin fila); devuelve el mensaje del SP."""
+        r = self.load(repo or self.newrepo(), self.xl(rows), **kw)
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"], r.errors)
+        self.assertIsNone(r.errors[0]["fila"])
+        return r.errors[0]["mensaje"]
+
+    def required_msg(self):
+        """Paso 4 del SP: nombra los campos a validar (texto armado por el SP con las etiquetas de la HU)."""
+        from infrastructure.repositories.sp_spec import required_message
+        return required_message(next(r for r, _ in REPOSITORIES if r.PARAM_TYPE == self.PT).SP_SPEC)
+
     def snap(self, repo):
         return s.snapshot_dicts(repo)
 
@@ -83,7 +98,7 @@ class ParamSuite:
         r = self.load(repo, self.fx("duplicados"))
         self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
         self.assertEqual(r.errors[0]["mensaje"], self.DUP_MSG)
-        self.assertEqual(r.errors[0]["fila"], 8)
+        self.assertIsNone(r.errors[0]["fila"])  # el SP no devuelve numero de fila
         self.assertEqual(self.snap(repo), [])  # no se cargo nada
 
     def test_fixture_columna_faltante(self):
@@ -99,9 +114,14 @@ class ParamSuite:
         self.assertNotIn("comentario", self.snap(repo)[0])
 
     def test_fixture_fuera_de_rango(self):
-        r = self.load(self.newrepo(), self.fx("fuera_de_rango"))
-        self.assertEqual(s.codes(r), ["VALOR_INVALIDO"] * 3)
-        self.assertEqual([e["fila"] for e in r.errors], [2, 3, 4])  # la fila 5 ('12.5%') es valida
+        """El Excel trae 3 filas con valores invalidos (un texto, un negativo, un 5 sin %); el SP devuelve UN mensaje: el del primer paso
+        que falla (paso 4: obligatorios y tipos, por el texto 'abc'). Los rangos de cada HU se prueban uno a uno en su prueba propia."""
+        repo = self.newrepo()
+        r = self.load(repo, self.fx("fuera_de_rango"))
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
+        self.assertTrue(r.errors[0]["mensaje"].startswith("Verifique los campos obligatorios y sus tipos: "), r.errors)
+        self.assertIsNone(r.errors[0]["fila"])
+        self.assertEqual(self.snap(repo), [])
 
     def test_fixture_columna_duplicada(self):
         r = self.load(self.newrepo(), self.fx("columna_duplicada"))
@@ -133,9 +153,11 @@ class ParamSuite:
     def test_campo_obligatorio_vacio_y_catalogos_contra_el_repositorio(self):
         k = self.KEYF
         r = self.load(self.newrepo(), self.xl([self.rowof(**{k: None})]))
-        self.assertEqual(s.codes(r), ["VALOR_AUSENTE"])
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"])  # paso 4 del SP: campo obligatorio vacio
+        self.assertTrue(r.errors[0]["mensaje"].startswith("Verifique los campos obligatorios y sus tipos: "))
         r = self.load(self.newrepo(), self.xl([self.rowof(**{k: "NO_EXISTE"})]))
-        self.assertEqual(s.codes(r), ["FUERA_DE_CATALOGO"])
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"])  # pasos 7 y 8 del SP: lista de no encontrados
+        self.assertRegex(r.errors[0]["mensaje"], r"^(Los|Las) siguientes .* no se encuentran parametrizad[oa]s: NO_EXISTE$")
         # el catalogo viene del repositorio, no de listas fijas: con otro catalogo el mismo archivo es valido
         repo = self.newrepo(**dict(self.EXTRA_REPO, **{self.KEYCAT: ["NO_EXISTE"]}))
         self.assertTrue(self.load(repo, self.xl([self.rowof(**{k: "NO_EXISTE"})])).ok)

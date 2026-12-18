@@ -9,8 +9,9 @@ from param_suite import HttpSuite, ParamSuite
 class CorPiTest(ParamSuite, HttpSuite, unittest.TestCase):
     PT = "cor_pi_vivienda"
     TOTAL = 36
-    # S0 / S016-1: XXX = los 6 campos de la llave separados por " - "; Subrogacion se muestra Si/No y PI como decimal
-    DUP_MSG = "El registro que intenta cargar ya existe para la llave SEG_FICTICIO_B - LINEA_FICTICIA_1 - 0 - 0.1 - No - Usada"
+    # SP REAL de VIV_016 (no se modifica): en el archivo, mensaje fijo por la llave funcional; contra la tabla, otro mensaje fijo
+    DUP_MSG = "El archivo contiene registros duplicados por Segmento, Línea, Rango monto, Rango PI, Subrogación y Estado garantía."
+    DUP_TABLE_MSG = "Uno o más registros ya existen para la llave funcional definida."
     FIRST = ("SEG_FICTICIO_A", "LINEA_FICTICIA_1", 0, "0", "Sí", "Usada")
     BASE = dict(segmento="SEG_FICTICIO_A", linea="LINEA_FICTICIA_1", rango_monto_inferior=0, rango_pi_inferior=0.05, subrogacion=True,
                 estado_garantia="Nuevo", cor_pi_ea=0.02)
@@ -41,14 +42,17 @@ class CorPiTest(ParamSuite, HttpSuite, unittest.TestCase):
         r = self.load(repo, self.xl(rows))
         self.assertTrue(r.ok, r.errors)
         self.assertEqual(sorted(x["rango_pi_inferior"] for x in self.snap(repo)), [Decimal(0), Decimal("0.0001"), Decimal("0.1"), Decimal(1)])
-        for field, bad in (("rango_pi_inferior", -0.1), ("rango_pi_inferior", 1.01), ("rango_pi_inferior", "101%"), ("rango_pi_inferior", 0.12345),
-                           ("cor_pi_ea", -0.0001), ("cor_pi_ea", 1.5), ("cor_pi_ea", 12.5), ("cor_pi_ea", "abc"), ("cor_pi_ea", 0.123456)):
-            r = self.load(self.newrepo(), self.xl([self.rowof(**{field: bad})]))
-            self.assertEqual(s.codes(r), ["VALOR_INVALIDO"], (field, bad))
+        for field, label, bad in (("rango_pi_inferior", "Rango PI inferior", -0.1), ("rango_pi_inferior", "Rango PI inferior", 1.01),
+                                  ("rango_pi_inferior", "Rango PI inferior", "101%"), ("cor_pi_ea", "CoR PI EA", -0.0001),
+                                  ("cor_pi_ea", "CoR PI EA", 1.5), ("cor_pi_ea", "CoR PI EA", 12.5)):
+            self.assertEqual(self.sp_message([self.rowof(**{field: bad})]), "El campo %s debe estar entre 0%% y 100%%." % label, (field, bad))
+        self.assertEqual(self.sp_message([self.rowof(cor_pi_ea="abc")]), self.required_msg())
+        self.assertTrue(self.load(self.newrepo(), self.xl([self.rowof(cor_pi_ea=0.123456)])).ok)  # el SP real no documenta limite de decimales
 
     def test_monto_entero_mayor_o_igual_a_0(self):
-        for bad in (-1, 12.5, "abc"):
-            self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(rango_monto_inferior=bad)]))), ["VALOR_INVALIDO"], bad)
+        self.assertEqual(self.sp_message([self.rowof(rango_monto_inferior=-1)]), "El campo Rango monto inferior debe ser mayor o igual a 0.")
+        for bad in (12.5, "abc"):
+            self.assertEqual(self.sp_message([self.rowof(rango_monto_inferior=bad)]), self.required_msg(), bad)
         self.assertTrue(self.load(self.newrepo(), self.xl([self.rowof(rango_monto_inferior=0), self.rowof(rango_monto_inferior="75000000")])).ok)
 
     def test_subrogacion_si_no_en_varias_formas(self):
@@ -56,17 +60,28 @@ class CorPiTest(ParamSuite, HttpSuite, unittest.TestCase):
         repo = self.newrepo()
         self.assertTrue(self.load(repo, self.xl(rows)).ok)
         self.assertEqual([x["subrogacion"] for x in self.snap(repo)], [True, False, True, True, True, False, False])
-        for bad in ("Quizás", "S", 1, "verdadero"):
-            self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(subrogacion=bad)]))), ["VALOR_INVALIDO"], bad)
+        for bad in ("Quizás", "S", "verdadero"):  # no son Si/No: el SP los deja NULL y falla el paso 4
+            self.assertEqual(self.sp_message([self.rowof(subrogacion=bad)]), self.required_msg(), bad)
 
     def test_duplicado_con_subrogacion_escrita_distinto(self):
-        """True y "Sí" son la misma llave; el mensaje muestra Sí/No."""
+        """True y "Sí" son la misma llave: el SP real devuelve su mensaje fijo."""
         r = self.load(self.newrepo(), self.xl([self.rowof(subrogacion=True), self.rowof(subrogacion="si")]))
         self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
-        self.assertTrue(r.errors[0]["mensaje"].endswith("SEG_FICTICIO_A - LINEA_FICTICIA_1 - 0 - 0.05 - Sí - Nuevo"))
+        self.assertEqual(r.errors[0]["mensaje"], self.DUP_MSG)
+
+    def test_duplicado_contra_la_tabla_con_truncate_0_usa_el_otro_mensaje_del_sp_real(self):
+        """El cargue de la HU siempre reemplaza (truncate=1); con truncate=0 el SP real compara contra la tabla."""
+        import json
+        repo = self.newrepo()
+        self.assertTrue(self.load(repo, self.xl([self.rowof()])).ok)
+        item = dict(Segmento="SEG_FICTICIO_A", Linea="LINEA_FICTICIA_1", RangoMontoInferior=0, RangoPiInferior="5%", Subrogacion="Sí",
+                    EstadoGarantia="Nuevo", CorPiEa="2%", UserName="u")
+        res = repo.merge(json.dumps([item]), False, "u", "t.xlsx", __import__("datetime").datetime(2026, 12, 18))
+        self.assertEqual((res.ok, res.message), (False, self.DUP_TABLE_MSG))
+        self.assertEqual(len(self.snap(repo)), 1)
 
     def test_estado_garantia_contra_catalogo_del_repositorio(self):
-        self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(estado_garantia="Semi")]))), ["FUERA_DE_CATALOGO"])
+        self.assertEqual(self.sp_message([self.rowof(estado_garantia="Semi")]), "Los siguientes estados de garantía no se encuentran parametrizados: Semi")
         self.assertTrue(self.load(self.newrepo(estados_garantia=["Semi"]), self.xl([self.rowof(estado_garantia="Semi")])).ok)
 
     def test_mismo_registro_con_otro_monto_o_pi_no_es_duplicado(self):

@@ -15,8 +15,8 @@ class FactorAjusteFtpTest(ParamSuite, HttpSuite, unittest.TestCase):
     READ_ONLY = False
     KEYF, KEYCAT, ALTS = "producto", "productos", ("PRODUCTO_FICTICIO_A", "PRODUCTO_FICTICIO_A")
     EXTRA_REPO = {"plazos": {"NO_EXISTE": [60]}}
-    # S014-1: Producto - Tipo Tasa - Plazo
-    DUP_MSG = "El registro que intenta cargar ya existe para la llave VIVIENDA - TASA_FICTICIA_VARIABLE - 240"
+    # SP REAL de VIV_014 (no se modifica): "...para el producto <producto>" (solo el producto del primer duplicado)
+    DUP_MSG = "El registro que intenta cargar ya existe para el producto VIVIENDA"
     FIRST = ("PRODUCTO_FICTICIO_A", "TASA_FICTICIA_FIJA", 60)
     BASE = dict(producto="VIVIENDA", tipo_tasa="TASA_FICTICIA_FIJA", plazo=60, factor_ajuste_ftp=0.01)
     FILTERS = (({"producto": "vivienda"}, 8), ({"producto": "producto_ficticio"}, 8), ({"tipo_tasa": "fija"}, 8), ({"plazo": 120}, 6),
@@ -31,11 +31,12 @@ class FactorAjusteFtpTest(ParamSuite, HttpSuite, unittest.TestCase):
         """Plazo: Producto/plazos (VIV_012): el PAR producto-plazo debe existir. 240 existe para VIVIENDA y B, no para A."""
         ok = self.load(self.newrepo(), self.xl([self.rowof(plazo=240), self.rowof(producto="PRODUCTO_FICTICIO_B", plazo=240)]))
         self.assertTrue(ok.ok, ok.errors)
-        r = self.load(self.newrepo(), self.xl([self.rowof(producto="PRODUCTO_FICTICIO_A", plazo=240)]))
-        self.assertEqual(s.codes(r), ["FUERA_DE_CATALOGO"])
-        self.assertIn("para el producto 'PRODUCTO_FICTICIO_A'", r.errors[0]["mensaje"])
-        # producto inexistente: un solo error (el del catalogo), no tambien el del plazo
-        self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(producto="NO_EXISTE")]))), ["FUERA_DE_CATALOGO"])
+        # paso 9 del SP real
+        self.assertEqual(self.sp_message([self.rowof(producto="PRODUCTO_FICTICIO_A", plazo=240)]),
+                         "Existen plazos que no están parametrizados para el producto: PRODUCTO_FICTICIO_A - plazo 240")
+        # producto inexistente: un solo mensaje (paso 7), no tambien el del plazo
+        self.assertEqual(self.sp_message([self.rowof(producto="NO_EXISTE")]), "Los siguientes productos no se encuentran parametrizados: NO_EXISTE")
+        self.assertEqual(self.sp_message([self.rowof(tipo_tasa="NO_EXISTE")]), "Los siguientes tipos de tasa no se encuentran parametrizados: NO_EXISTE")
 
     def test_factor_de_menos_100_a_100_acepta_negativos(self):
         rows = [self.rowof(factor_ajuste_ftp=v, plazo=p) for v, p in ((-1, 60), (1, 120), (0, 180), (-0.0001, 240), ("-12.5%", 60 + 0))]
@@ -43,8 +44,12 @@ class FactorAjusteFtpTest(ParamSuite, HttpSuite, unittest.TestCase):
         repo = self.newrepo()
         self.assertTrue(self.load(repo, self.xl(rows)).ok)
         self.assertEqual(sorted(x["factor_ajuste_ftp"] for x in self.snap(repo)), [Decimal(-1), Decimal("-0.125"), Decimal("-0.0001"), Decimal(0), Decimal(1)])
-        for bad in (1.0001, -1.0001, 5, "101%", "abc", 0.12345):
-            self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(factor_ajuste_ftp=bad)]))), ["VALOR_INVALIDO"], bad)
+        for bad in (1.0001, -1.0001, 5, "101%"):  # paso 5 del SP real
+            self.assertEqual(self.sp_message([self.rowof(factor_ajuste_ftp=bad)]), "El factor de ajuste FTP debe estar entre -100% y 100%.", bad)
+        self.assertEqual(self.sp_message([self.rowof(factor_ajuste_ftp="abc")]), self.required_msg())            # paso 4
+        self.assertEqual(self.sp_message([self.rowof(plazo=0)]), self.required_msg())                            # plazo <= 0 (paso 4)
+        # la referencia del SP real no documenta limite de decimales: no se rechaza (la columna es decimal(9,6))
+        self.assertTrue(self.load(self.newrepo(), self.xl([self.rowof(factor_ajuste_ftp=0.12345)])).ok)
 
     # ---- edicion manual (CA6, S014-2, S014-3)
     KEY = dict(producto="VIVIENDA", tipo_tasa="TASA_FICTICIA_FIJA", plazo=60)

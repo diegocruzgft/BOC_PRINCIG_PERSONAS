@@ -10,9 +10,10 @@ from api.home_loan_params_controller import LOAD_USE_CASES
 class RoViviendaTest(ParamSuite, HttpSuite, unittest.TestCase):
     PT = "ro_vivienda"
     TOTAL = 36
-    # S0: los 9 campos de la llave (CA2) separados por " - "
-    DUP_MSG = ("El registro que intenta cargar ya existe para la llave SEG_FICTICIO_C - LINEA_FICTICIA_2 - DESTINO_FICTICIO_2 - TASA_FICTICIA_FIJA"
-               " - 0 - 0 - 120 - CLUSTER_FICTICIO_B - RANGO_FICTICIO_1")
+    # S0 v2 (SP nuevo): los 9 campos de la llave (CA2) en el orden de la HU, con su etiqueta
+    DUP_MSG = ("El registro que intenta cargar ya existe para la llave Segmento=SEG_FICTICIO_C, Línea=LINEA_FICTICIA_2, Destino=DESTINO_FICTICIO_2, "
+               "Tipo tasa=TASA_FICTICIA_FIJA, Rango score inferior=0, Rango monto inferior=0, Rango plazo inferior=120, "
+               "Clúster=CLUSTER_FICTICIO_B, Rango clúster=RANGO_FICTICIO_1")
     FIRST = ("SEG_FICTICIO_A", "LINEA_FICTICIA_1", "DESTINO_FICTICIO_1", "TASA_FICTICIA_FIJA", 0, 0, 60, "CLUSTER_FICTICIO_B", "RANGO_FICTICIO_2")
     BASE = dict(segmento="SEG_FICTICIO_A", linea="LINEA_FICTICIA_1", destino="DESTINO_FICTICIO_1", tipo_tasa="TASA_FICTICIA_FIJA",
                 rango_score_inferior=0, rango_monto_inferior=0, rango_plazo_inferior=60, cluster="CLUSTER_FICTICIO_A", rango_cluster="RANGO_FICTICIO_1",
@@ -49,18 +50,19 @@ class RoViviendaTest(ParamSuite, HttpSuite, unittest.TestCase):
         self.assertTrue(self.load(repo, self.xl(rows)).ok)
         got = [(x["rentabilidad_objetivo"], x["cumplimiento_ro"]) for x in self.snap(repo)]
         self.assertEqual(got, [(Decimal(-1), Decimal(1)), (Decimal("0.125"), Decimal("-0.0325")), (Decimal(0), Decimal(0))])
-        for field in ("rentabilidad_objetivo", "cumplimiento_ro"):
-            for bad in (1.01, -1.01, 5, "101%", "abc", 0.12345):
-                r = self.load(self.newrepo(), self.xl([self.rowof(**{field: bad})]))
-                self.assertEqual(s.codes(r), ["VALOR_INVALIDO"], (field, bad))
-                self.assertIn(config_header(self, field), r.errors[0]["mensaje"])
+        for field, label in (("rentabilidad_objetivo", "Rentabilidad objetivo"), ("cumplimiento_ro", "Cumplimiento RO")):
+            for bad in (1.01, -1.01, 5, "101%"):
+                self.assertEqual(self.sp_message([self.rowof(**{field: bad})]), "El campo %s debe estar entre -100%% y 100%%." % label, (field, bad))
+            self.assertEqual(self.sp_message([self.rowof(**{field: "abc"})]), self.required_msg())
+            self.assertEqual(self.sp_message([self.rowof(**{field: 0.12345})]), "El campo %s admite máximo 4 decimales." % label)
 
     def test_score_y_plazo_de_0_a_1000_y_monto_mayor_o_igual_a_0(self):
-        for field in ("rango_score_inferior", "rango_plazo_inferior"):
-            for bad in (-1, 1001, 0.5):
-                self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(**{field: bad})]))), ["VALOR_INVALIDO"], (field, bad))
+        for field, label in (("rango_score_inferior", "Rango score inferior"), ("rango_plazo_inferior", "Rango plazo inferior")):
+            for bad in (-1, 1001):
+                self.assertEqual(self.sp_message([self.rowof(**{field: bad})]), "El campo %s debe estar entre 0 y 1000." % label, (field, bad))
+            self.assertEqual(self.sp_message([self.rowof(**{field: 0.5})]), self.required_msg(), field)
             self.assertTrue(self.load(self.newrepo(), self.xl([self.rowof(**{field: 1000})])).ok)
-        self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(rango_monto_inferior=-1)]))), ["VALOR_INVALIDO"])
+        self.assertEqual(self.sp_message([self.rowof(rango_monto_inferior=-1)]), "El campo Rango monto inferior debe ser mayor o igual a 0.")
 
     def test_falta_una_de_las_dos_columnas_de_porcentaje(self):
         """Estructura: si falta Cumplimiento_RO se rechaza (viaja con la RO, S021-1)."""
@@ -93,10 +95,6 @@ class RoViviendaTest(ParamSuite, HttpSuite, unittest.TestCase):
         r = self.load(self.newrepo(), self.xl([self.rowof()] + variantes))
         self.assertTrue(r.ok, r.errors)
         self.assertEqual(r.loaded, 10)
-
-
-def config_header(test, field):
-    return test.headers[[c.attr for c in test.uc.COLUMNS].index(field)]
 
 
 if __name__ == "__main__":

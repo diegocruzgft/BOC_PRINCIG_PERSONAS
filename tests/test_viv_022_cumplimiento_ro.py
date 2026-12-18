@@ -9,9 +9,9 @@ from param_suite import HttpSuite, ParamSuite
 class CumplimientoRoTest(ParamSuite, HttpSuite, unittest.TestCase):
     PT = "cumplimiento_ro_vivienda"
     TOTAL = 36
-    # S0: llave de 6 campos separados por " - " (Segmento - Linea - Destino - Tipo tasa - Cluster - Rango cluster)
-    DUP_MSG = ("El registro que intenta cargar ya existe para la llave SEG_FICTICIO_B - LINEA_FICTICIA_1 - DESTINO_FICTICIO_1"
-               " - TASA_FICTICIA_VARIABLE - CLUSTER_FICTICIO_B - RANGO_FICTICIO_2")
+    # S0 v2 (SP nuevo): llave de 6 campos en el orden de la HU, con su etiqueta
+    DUP_MSG = ("El registro que intenta cargar ya existe para la llave Segmento=SEG_FICTICIO_B, Línea=LINEA_FICTICIA_1, Destino=DESTINO_FICTICIO_1, "
+               "Tipo tasa=TASA_FICTICIA_VARIABLE, Clúster=CLUSTER_FICTICIO_B, Rango clúster=RANGO_FICTICIO_2")
     FIRST = ("SEG_FICTICIO_A", "LINEA_FICTICIA_1", "DESTINO_FICTICIO_1", "TASA_FICTICIA_FIJA", "CLUSTER_FICTICIO_B", "RANGO_FICTICIO_1")
     BASE = dict(segmento="SEG_FICTICIO_A", linea="LINEA_FICTICIA_1", destino="DESTINO_FICTICIO_1", tipo_tasa="TASA_FICTICIA_FIJA",
                 cluster="CLUSTER_FICTICIO_A", rango_cluster="RANGO_FICTICIO_1", ajuste_cumplimiento_ro=0.01)
@@ -37,9 +37,14 @@ class CumplimientoRoTest(ParamSuite, HttpSuite, unittest.TestCase):
                                       Decimal(1), Decimal("0.125"), Decimal("0.1234"), Decimal("0.05")]))
 
     def test_ajuste_fuera_de_rango_o_con_mas_de_4_decimales(self):
-        for bad in (1.0001, -1.0001, 5, "101%", "abc", "0,5", 0.12345, "12.345%", "True"):
-            r = self.load(self.newrepo(), self.xl([self.rowof(ajuste_cumplimiento_ro=bad)]))
-            self.assertEqual(s.codes(r), ["VALOR_INVALIDO"], bad)
+        for bad in (1.0001, -1.0001, 5, "101%"):  # paso 5: rango
+            self.assertEqual(self.sp_message([self.rowof(ajuste_cumplimiento_ro=bad)]), "El campo Ajuste Cumplimiento RO debe estar entre -100% y 100%.", bad)
+        for bad in (0.12345, "12.345%"):  # paso 5: 4 decimales
+            self.assertEqual(self.sp_message([self.rowof(ajuste_cumplimiento_ro=bad)]), "El campo Ajuste Cumplimiento RO admite máximo 4 decimales.", bad)
+        for bad in ("abc", "True"):  # paso 4: tipo
+            self.assertEqual(self.sp_message([self.rowof(ajuste_cumplimiento_ro=bad)]), self.required_msg(), bad)
+        # el SP cambia la coma por punto: "0,5" se acepta (antes se rechazaba)
+        self.assertTrue(self.load(self.newrepo(), self.xl([self.rowof(ajuste_cumplimiento_ro="0,5")])).ok)
 
     def test_grilla_muestra_el_ajuste_como_decimal_de_4_decimales(self):
         repo = self.newrepo()

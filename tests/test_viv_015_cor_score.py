@@ -9,8 +9,8 @@ from param_suite import HttpSuite, ParamSuite
 class CorScoreTest(ParamSuite, HttpSuite, unittest.TestCase):
     PT = "cor_score_vivienda"
     TOTAL = 36
-    # S0: los 7 campos de la llave (CA2) separados por " - "
-    DUP_MSG = "El registro que intenta cargar ya existe para la llave SEG_FICTICIO_A - LINEA_FICTICIA_1 - 12 - 50000000 - 500 - No - Nuevo"
+    # SP REAL de VIV_015 (no se modifica): formato S0 v2 con las etiquetas del SP real (Plazo, Monto, Score, Estado)
+    DUP_MSG = "El registro que intenta cargar ya existe para la llave Segmento=SEG_FICTICIO_A, Línea=LINEA_FICTICIA_1, Plazo=12, Monto=50000000, Score=500, Subrogación=No, Estado=Nuevo"
     FIRST = ("SEG_FICTICIO_A", "LINEA_FICTICIA_1", 12, 0, 0, "No", "Nuevo")
     BASE = dict(segmento="SEG_FICTICIO_A", linea="LINEA_FICTICIA_1", rango_plazo_inferior=12, rango_monto_inferior=0, rango_score_inferior=0,
                 subrogacion=True, estado_garantia="Nuevo", cor_score_ea=0.03)
@@ -38,15 +38,16 @@ class CorScoreTest(ParamSuite, HttpSuite, unittest.TestCase):
     def test_score_y_plazo_enteros_de_0_a_1000(self):
         for ok in (0, 1000, "500", 12.0):
             self.assertTrue(self.load(self.newrepo(), self.xl([self.rowof(rango_score_inferior=ok, rango_plazo_inferior=ok)])).ok, ok)
-        for field in ("rango_score_inferior", "rango_plazo_inferior"):
-            for bad in (-1, 1001, 12.5, "abc"):
-                r = self.load(self.newrepo(), self.xl([self.rowof(**{field: bad})]))
-                self.assertEqual(s.codes(r), ["VALOR_INVALIDO"], (field, bad))
-        self.assertIn("entre 0 y 1000", self.load(self.newrepo(), self.xl([self.rowof(rango_score_inferior=1001)])).errors[0]["mensaje"])
+        for field, label in (("rango_score_inferior", "Rango score inferior"), ("rango_plazo_inferior", "Rango plazo inferior")):
+            for bad in (-1, 1001):  # paso 5
+                self.assertEqual(self.sp_message([self.rowof(**{field: bad})]), "El campo %s debe estar entre 0 y 1000." % label, (field, bad))
+            for bad in (12.5, "abc"):  # paso 4 (tipo)
+                self.assertEqual(self.sp_message([self.rowof(**{field: bad})]), self.required_msg(), (field, bad))
 
     def test_monto_entero_mayor_o_igual_a_0(self):
-        for bad in (-1, 0.5, "abc"):
-            self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(rango_monto_inferior=bad)]))), ["VALOR_INVALIDO"], bad)
+        self.assertEqual(self.sp_message([self.rowof(rango_monto_inferior=-1)]), "El campo Rango monto inferior debe ser mayor o igual a 0.")
+        for bad in (0.5, "abc"):
+            self.assertEqual(self.sp_message([self.rowof(rango_monto_inferior=bad)]), self.required_msg(), bad)
 
     def test_cor_es_tasa_efectiva_anual_decimal_de_0_a_1_con_4_decimales(self):
         """S015-2."""
@@ -55,8 +56,10 @@ class CorScoreTest(ParamSuite, HttpSuite, unittest.TestCase):
                 self.rowof(rango_score_inferior=3, cor_score_ea="0.1234")]
         self.assertTrue(self.load(repo, self.xl(rows)).ok)
         self.assertEqual([x["cor_score_ea"] for x in self.snap(repo)], [Decimal(0), Decimal(1), Decimal("0.125"), Decimal("0.1234")])
-        for bad in (-0.01, 1.01, 12.5, "101%", "abc", 0.12345):
-            self.assertEqual(s.codes(self.load(self.newrepo(), self.xl([self.rowof(cor_score_ea=bad)]))), ["VALOR_INVALIDO"], bad)
+        for bad in (-0.01, 1.01, 12.5, "101%"):
+            self.assertEqual(self.sp_message([self.rowof(cor_score_ea=bad)]), "El campo CoR Score EA debe estar entre 0% y 100%.", bad)
+        self.assertEqual(self.sp_message([self.rowof(cor_score_ea="abc")]), self.required_msg())
+        self.assertTrue(self.load(self.newrepo(), self.xl([self.rowof(cor_score_ea=0.12345)])).ok)  # el SP real no documenta limite de decimales
 
     def test_s015_3_solo_llave_unica_sin_validar_solapamiento_de_rangos(self):
         rows = [self.rowof(rango_score_inferior=100), self.rowof(rango_score_inferior=100 + 1), self.rowof(rango_score_inferior=100 + 2, cor_score_ea=0.9)]
