@@ -10,10 +10,12 @@ from infrastructure.repositories.in_memory_opex_home_loan_repository import InMe
 from infrastructure.repositories.in_memory_other_income_expenses_home_loan_repository import InMemoryOtherIncomeExpensesHomeLoanRepository
 from infrastructure.repositories.in_memory_risk_cost_home_loan_repository import InMemoryRiskCostHomeLoanRepository
 from infrastructure.repositories.in_memory_risk_cost_pi_home_loan_repository import InMemoryRiskCostPiHomeLoanRepository
+from infrastructure.repositories.in_memory_target_profitability_home_loan_repository import InMemoryTargetProfitabilityHomeLoanRepository
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
 from infrastructure.repositories.other_income_expenses_home_loan_repository import OtherIncomeExpensesHomeLoanRepository
 from infrastructure.repositories.risk_cost_home_loan_repository import RiskCostHomeLoanRepository
 from infrastructure.repositories.risk_cost_pi_home_loan_repository import RiskCostPiHomeLoanRepository
+from infrastructure.repositories.target_profitability_home_loan_repository import TargetProfitabilityHomeLoanRepository
 
 # (repositorio SQL, doble en memoria) de cada parametro; un parametro nuevo se registra anadiendo una linea.
 REPOSITORIES = (
@@ -23,6 +25,7 @@ REPOSITORIES = (
     (RiskCostPiHomeLoanRepository, InMemoryRiskCostPiHomeLoanRepository),   # VIV_016
     (RiskCostHomeLoanRepository, InMemoryRiskCostHomeLoanRepository),   # VIV_015
     (OtherIncomeExpensesHomeLoanRepository, InMemoryOtherIncomeExpensesHomeLoanRepository),   # VIV_019
+    (TargetProfitabilityHomeLoanRepository, InMemoryTargetProfitabilityHomeLoanRepository),   # VIV_021
 )
 
 
