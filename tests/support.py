@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository  # noqa: E402
 from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase  # noqa: E402
+from domain.entities.page_request import PageRequest  # noqa: E402
 from xlsx_writer import build_xlsx  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
@@ -37,4 +38,4 @@ def codes(result):
 
 
 def snapshot(repo):
-    return repo.get_all({}, 1, 10000)[0]
+    return repo.get_all({}, PageRequest(1, 10000, "segmento", "asc"))[0]

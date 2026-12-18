@@ -22,6 +22,7 @@ def _now():
 
 class InMemoryOpexHomeLoanRepository(OpexHomeLoanRepository):
     def __init__(self, segmentos=None, lineas=None, plazos=None, clock=_now):
+        super().__init__()
         self.segmentos = list(SEED_SEGMENTOS if segmentos is None else segmentos)
         self.lineas = list(SEED_LINEAS if lineas is None else lineas)
         self.plazos = {k: list(v) for k, v in (SEED_PLAZOS if plazos is None else plazos).items()}
@@ -55,22 +56,11 @@ class InMemoryOpexHomeLoanRepository(OpexHomeLoanRepository):
             self._audit.append(OpexHomeLoanAudit(fecha_hora=self.clock(), usuario=user, resultado="RECHAZADO",
                                                  nombre_archivo=file_name, detalle=(detail or "")[:2000]))
 
-    @staticmethod
-    def _sort_key(r):
-        return (r.segmento.casefold(), r.linea.casefold(), r.rango_plazo_inferior, r.rango_monto_inferior)
-
-    def get_all(self, filters, page, page_size):
+    def get_all(self, filters, req):
+        """Mismo contrato que el repositorio SQL (filtro, orden y pagina; MPP_002) sobre la lista en memoria."""
         with self._lock:
             rows = list(self._data)
-        for f in ("segmento", "linea"):
-            if filters.get(f):
-                rows = [r for r in rows if filters[f].casefold() in getattr(r, f).casefold()]
-        for f in ("rango_plazo_inferior", "rango_monto_inferior"):
-            if filters.get(f) is not None:
-                rows = [r for r in rows if getattr(r, f) == filters[f]]
-        rows.sort(key=self._sort_key)
-        start = (page - 1) * page_size
-        return [replace(r) for r in rows[start:start + page_size]], len(rows)
+        return self.page_in_memory(rows, filters, req)
 
     def get_last_load(self):
         with self._lock:

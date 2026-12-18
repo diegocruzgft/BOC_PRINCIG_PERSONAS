@@ -2,12 +2,13 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Sandbox OPEX Vivienda (HU-VIV_018)</title>
+<title>Sandbox Pricing Personas (VIV_018, MPP_002)</title>
 <style>
  body{font-family:system-ui,sans-serif;margin:24px;max-width:1000px;color:#222}
  .aviso{background:#fff3cd;border:1px solid #e0c36a;padding:8px 12px;border-radius:6px;font-size:13px}
  table{border-collapse:collapse;width:100%;margin-top:12px} th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:14px}
  th{background:#f0f0f0} td.n{text-align:right} .filtros input{margin-right:8px;width:150px}
+ th[data-sort]{cursor:pointer} .pager button.cur{font-weight:bold;background:#ddd} .ayuda{font-size:12px;color:#555}
  .err{color:#a00} .ok{color:#070} #errores li{margin:2px 0} button{margin-right:6px}
 </style>
 </head>
@@ -28,11 +29,14 @@
 <div class="filtros"><h3>Filtros</h3>
  <input id="f_segmento" placeholder="Segmento"><input id="f_linea" placeholder="Línea">
  <input id="f_plazo" placeholder="Rango plazo inferior"><input id="f_monto" placeholder="Rango monto inferior">
- <button id="buscar">Buscar</button> <button id="limpiar">Limpiar</button></div>
+ <button id="limpiar">Limpiar</button>
+ <p class="ayuda">MPP_002: el filtro consulta la base de datos tras 300 ms sin teclear y desde 2 caracteres (supuesto S002-2); al cambiarlo se vuelve a la página 1.</p></div>
 
-<table><thead><tr><th>Segmento</th><th>Línea</th><th>Rango plazo inferior</th><th>Rango monto inferior</th><th>OPEX EA (%)</th></tr></thead>
+<table><thead><tr><th data-sort="segmento">Segmento</th><th data-sort="linea">Línea</th><th data-sort="rango_plazo_inferior">Rango plazo inferior</th><th data-sort="rango_monto_inferior">Rango monto inferior</th><th data-sort="opex_ea">OPEX EA (%)</th></tr></thead>
 <tbody id="filas"></tbody></table>
-<p><button id="ant">Anterior</button><button id="sig">Siguiente</button> <span id="pag"></span></p>
+<p>Registros por página: <select id="size"><option>10</option><option>30</option><option>50</option></select>
+ <span id="pag"></span></p>
+<p class="pager" id="pager"></p>
 <script src="app.js"></script>
 </body>
 </html>

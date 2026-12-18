@@ -24,4 +24,24 @@ Ejecutar `db/sql/*.sql` en SQL Server y probar `ADMMPP_PR.SP_MERGE_VIV_TASAS_OPE
 `function_app.py` con Azure Functions Core Tools (`SANDBOX_REPOSITORY=sql`); compilar la entrada Angular en el módulo real;
 autenticación/roles reales; archivos de más de 20.000 filas (Blob); volúmenes.
 
-Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v` (34 pruebas).
+Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v` (51 pruebas).
+
+---
+
+# Guía de pruebas manuales - HU MPP_002 Evolución Grid (sandbox)
+
+Con el sandbox arrancado y `opex_vivienda_valido.xlsx` cargado (36 registros).
+
+| # | Caso | Pasos | Resultado esperado |
+| --- | --- | --- | --- |
+| M1 | Tamaño por defecto (S002-1) | Abrir la pantalla | «Registros por página» = 10; 10 filas; pie «Página 1 de 4 (36 registros)» con los botones 1 a 4 |
+| M2 | 30 y 50 | Cambiar el selector a 30 y luego a 50 | 30: 2 páginas (30 y 6 filas); 50: 1 página con 36 filas; al cambiar de tamaño se vuelve a la página 1 |
+| M3 | Páginas al pie | Pulsar el botón 3 y «Siguiente» | Se muestra la página pedida; la actual aparece resaltada; el total no cambia |
+| M4 | Orden | Pulsar el encabezado «OPEX EA (%)» y de nuevo | ▲ ascendente y ▼ descendente en TODO el conjunto (no solo la página visible); se vuelve a la página 1 |
+| M5 | Filtro con espera (S002-2) | Escribir `s` en Segmento | No se consulta (queda lo anterior) |
+| M6 | Filtro desde 2 caracteres | Escribir `se` y esperar | Tras ~0,3 s se consulta: 36 registros; con `seg_ficticio_b` quedan 12 en 2 páginas; la grilla vuelve a la página 1 |
+| M7 | Filtro + orden + tamaño | Filtrar `seg_ficticio_a`, ordenar por monto descendente, tamaño 10 | 12 registros, 2 páginas, el orden se respeta entre páginas |
+| M8 | Parámetros inválidos | `curl "http://127.0.0.1:8077/api/get-params?paramType=opex_vivienda&size=25"` y `...&sort=x` | 400 con el motivo |
+| M9 | Respuesta | `curl "http://127.0.0.1:8077/api/get-params?paramType=opex_vivienda&size=30&page=2"` | JSON con `items`(6), `total`(36), `total_pages`(2), `page_sizes`([10,30,50]) |
+
+No se pueden probar aquí: rendimiento < 3 s con volumen real, SQL Server, grilla anidada real, componente Angular.

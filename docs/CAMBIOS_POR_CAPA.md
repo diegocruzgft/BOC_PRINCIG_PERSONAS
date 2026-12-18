@@ -41,3 +41,37 @@ ejecución en SQL Server (sintaxis, `OPENJSON`, colación, rendimiento); runtime
 `ParameterDefinition` real; autenticación Azure AD/APIM y roles (gap T2); catálogos reales (TO_094, VIV_002, VIV_012);
 volúmenes y archivos > 20.000 filas; Jenkins/Checkmarx; despliegue; validación del negocio del mensaje S0.
 Limitación de seguridad: el runner y `function_app.py` no autentican (el real depende de APIM); no exponer fuera de pruebas.
+
+---
+
+# HU MPP_002 Evolución Grid (Ola 1, SF-216) - paginación, orden y filtro en el servidor
+
+Transversal: aplica a todos los parámetros tipo grilla, incluida la grilla anidada. Supuestos aplicados (pendientes de validar
+con el negocio): **S002-1** página por defecto 10 con opciones 30 y 50; **S002-2** filtro tras 300 ms sin teclear y desde 2
+caracteres, al cambiarlo se vuelve a la página 1; **S002-3** paginación, filtro y orden en SQL (`OFFSET/FETCH`) con el total
+devuelto junto con la página, objetivo < 3 s por página; **S002-4** la grilla anidada igual que la principal; **S002-5** Q4 S2, 40 h
+(solo planeación). Los valores viven en un solo lugar: `backend/config.py` (`PAGE_SIZES`, `DEFAULT_PAGE_SIZE`,
+`FILTER_DEBOUNCE_MS`, `FILTER_MIN_CHARS`, `TARGET_SECONDS_PER_PAGE`; interruptor `ENFORCE_FILTER_MIN_CHARS_SERVER`, apagado) y en
+las constantes de `front/sandbox/app.js` / `GRID_PAGING_CONFIG` del snippet Angular.
+
+| Capa | Cambio en el sandbox | Cambio a aplicar en el código real | Validación |
+| --- | --- | --- | --- |
+| **SQL** | `db/sql/07_sp_get_viv_tasas_opex_paginado.sql` (`ADMMPP_PR.SP_GET_VIV_TASAS_OPEX_PAGINADO`, 30 caracteres, sobre `ADMMPP_PR.VW_VIV_TASAS_OPEX`, columnas físicas): SP de ejemplo con `@PAGE,@SIZE,@SORT,@DIR` + filtros, dos resultados (total y página), orden por lista blanca de `CASE` sin SQL dinámico, desempate con el orden de la HU | Cada vista/SP de consulta de grilla (`VW_*`, `SP_GET_*`, incluidos los anidados de `GET_PARAMS_SOURCES`) recibe los mismos parámetros y devuelve total + página. Lo prioritario es la consulta de los parámetros con más filas; el resto se puede migrar por tandas | **ESCRITO, NO EJECUTADO**. Rendimiento < 3 s **no medido** (requiere volumen real) |
+| **Backend** (capas MPP, sin capa nueva) | **Repository**: `infrastructure/repositories/parameters_repository.py` (`ParametersRepository`, base común: `get_page(filters, req)` = `COUNT` + `OFFSET/FETCH` parametrizado, `ORDER BY` solo de la lista blanca de columnas con el orden por defecto como desempate, `LIKE` con comodines escapados; `page_in_memory` con el mismo contrato para dobles y pruebas) extendido por `generic_bulk_repository.py` (`GenericBulkRepository.get_all`), `generic_single_table_repository.py` y `generic_crud_parameters_repository.py`; `OpexHomeLoanRepository` extiende `GenericBulkRepository`. **Use Case** existente `get_opex_home_loan_params_use_case.py`: `parse_page_request` (`page`, `size` ∈ {10,30,50}, `sort` en lista blanca, `dir`), `check_text_filter`, `paged` (con `page_sizes`); `get_opex_home_loan_audit_use_case.py` acepta `size`. **Domain**: `domain/entities/page_request.py` (`PageRequest`, objeto de valor). **API**: sin cambios de código (el controlador pasa la consulta tal cual) | En `parameters_repository.py`, `generic_bulk_repository.py`, `generic_single_table_repository.py` y `generic_crud_parameters_repository.py` REALES: añadir `get_page` (o su equivalente) con `OFFSET/FETCH` y el `COUNT` con el mismo filtro; en el caso de uso de consulta REAL: `page,size,sort,dir` más los filtros, devolver `{items,total,page,page_size,...}`; `sort` solo contra la lista de columnas del `serviceType`. La rama anidada de `get-params` aplica lo mismo (S002-4). Los `serviceType` que hoy devuelven la lista completa sin envoltorio deben pasar a devolver el objeto paginado: **cambio de contrato**, el front debe migrar a la vez | Casos de uso, endpoint HTTP y texto SQL generado por el repositorio: **VERIFICADO** (`tests/test_mpp002_paginacion.py`). Repositorio contra SQL Server y `function_app.py`: **NO EJECUTADOS** |
+| **Front** | `front/sandbox/`: selector 10/30/50, encabezados ordenables, filtro con `debounce` 300 ms y mínimo 2 caracteres, páginas numeradas al pie, reinicio a la página 1. `front/grid-server-paging.snippet.ts` | `tablesPersonalParameters` y `nested-table` (reemplazar filtro/orden/paginación locales por el estado enviado al servidor con `switchMap`); `personalParameters.service.ts` (parámetros `page,size,sort,dir`); `ParameterTableColumn` (columnas ordenables). Al ser declarativo, **aplica a todos los parámetros a la vez, incluido OPEX Vivienda del piloto** | Snippet: **NO COMPILADO**. Sandbox: `node --check` y flujo por HTTP; **no se abrió en un navegador** |
+
+Compatibilidad con el piloto: la respuesta de `get-params` conserva todos los campos anteriores (`items`, `page`, `page_size`, `total`,
+`total_pages`, `ultimo_cargue`) y agrega `page_sizes`, `sort`, `dir`. El tamaño por defecto sigue siendo 10. `OpexHomeLoanRepository.get_all` cambió de
+`(filters, page, page_size)` a `(filters, req)` (cambio interno; pruebas actualizadas).
+
+Grilla anidada: el sandbox no tiene un parámetro anidado real (el real es `type_rate_homologation` / `destinations_products`, sin
+código aquí). Se verificó que la misma lógica (`ParametersRepository.page_in_memory` / `get_page`) pagina y ordena una lista hija ficticia; el cableado de la rama anidada
+de `get-params` y de `nested-table` queda **solo documentado**.
+
+## Preguntas abiertas MPP_002
+1. ¿El mínimo de 2 caracteres también debe validarse en el servidor? (hoy solo el front; interruptor listo).
+2. ¿Filtros por columna (como el piloto), uno global, o ambos? La HU solo dice "los filtros". Se conservaron los filtros por columna del piloto.
+3. ¿Orden por clic en encabezado y de varias columnas a la vez? Se implementó una columna principal con el orden por defecto como desempate.
+4. Filtros de columnas numéricas: igualdad exacta (piloto) y sin el mínimo de 2 caracteres. ¿Es lo esperado?
+5. ¿Cuál es el volumen real de filas por parámetro y la meta de 3 s se mide con qué datos?
+6. Contrato: ¿hay otros consumidores de `get-params` (otros módulos, reportes) que dependan de la lista completa sin paginar?
