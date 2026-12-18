@@ -1,7 +1,7 @@
 """SUSTITUTO DE SANDBOX de GenericBulkRepository del codigo del equipo (no disponible aqui). Mismo uso que la plantilla:
 bulk_execute_sp(procedure_name, items, batch_size, parameter_name, max_payload_bytes, min_batch_size, extra_params).
 `db` es el acceso a datos del equipo: aqui solo se exige fetch_all(sql, params) y execute_sp(procedure_name, params) -> fila de salida
-del SP (dict con ok, message, insertados, actualizados, afectados). La conexion real y el SQL Server no existen en el sandbox.
+del SP (dict o tupla con ok, message, insertados, actualizados, afectados). La conexion real y el SQL Server no existen en el sandbox.
 Lotes: el SP valida cada lote; con truncate solo el primer lote reemplaza la tabla (los siguientes se agregan), asi que un rechazo
 en un lote posterior deja cargados los anteriores (limite conocido del cargue por lotes; con menos de batch_size filas es una sola llamada)."""
 import json
@@ -23,8 +23,10 @@ class GenericBulkRepository:
             if number > 0 and "truncate" in params:
                 params["truncate"] = 0
             row = self.db.execute_sp(procedure_name, params)
+            if row is not None and not isinstance(row, dict):  # fila como tupla (ok, message, insertados, actualizados, afectados), p. ej. VIV_018
+                row = dict(zip(("ok", "message", "insertados", "actualizados", "afectados"), row))
             if not row.get("ok"):
-                raise AppError(message=row.get("message") or "El procedimiento rechazó la carga.", code="VALIDATION_ERROR", details={"procedure": procedure_name})
+                raise AppError(message=row.get("message") or "El procedimiento rechazó la carga.", code="VALIDATION_ERROR", details={"source": "stored_procedure", "procedure": procedure_name})
             for key in totals:
                 totals[key] += row.get(key) or 0
         return totals

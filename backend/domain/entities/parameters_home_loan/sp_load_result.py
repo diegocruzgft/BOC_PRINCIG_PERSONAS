@@ -1,4 +1,4 @@
-"""Resultado de un SP_MERGE_VIV_* de cargue (contrato de salida del SP real: una sola fila
+"""Resultado del SP de cargue SP_MERGE_VIV_TASAS_OPEX (contrato de salida del SP real: una sola fila
 ok, message, insertados, actualizados, afectados) mas el dato que agrega el repositorio. Sin SQL ni HTTP.
 ok = False -> message trae el motivo y los contadores son None. ok = True -> message es None."""
 from dataclasses import dataclass

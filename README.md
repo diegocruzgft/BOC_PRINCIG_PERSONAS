@@ -7,7 +7,7 @@
 ## Qué hay
 | Carpeta | Contenido | ¿Se ejecutó aquí? |
 | --- | --- | --- |
-| `db/sql/` | Esquemas ADMMPP/ADMMPP_PR, tablas de apoyo, `TBL_VIV_<PARAM>`, `VW_VIV_<PARAM>`, `SP_MERGE_VIV_<PARAM>` de cada parámetro (piloto `TASAS_OPEX` y Ola 2), auditoría propuesta | **No** (no hay SQL Server) |
+| `db/sql/` | Esquemas ADMMPP/ADMMPP_PR, tablas de apoyo, `TBL_VIV_<PARAM>`, `VW_VIV_<PARAM>`, `SP_MERGE_VIV_<PARAM>` de cada parámetro (piloto `TASAS_OPEX` y Ola 2), auditoría propuesta (no aplica a VIV_018) | **No** (no hay SQL Server) |
 | `backend/` (`api/`, `application/use_cases/`, `domain/entities/parameters_home_loan/`, `infrastructure/repositories/`, `utils/`, `config.py`) | Capas MPP: controlador y blueprint -> casos de uso (reglas de negocio) -> repositorio (SQL Server; doble en memoria para pruebas) -> entidades de dominio | Sí (memoria); SQL **no** |
 | `backend/function_app.py` + `backend/api/home_loan_params_blueprint.py` | Azure Functions v2 con blueprint (`get-params`, `load-params`, `get-audit` y, solo VIV_014, `update-param`) | **No** (no hay Core Tools) |
 | `backend/local_runner.py` | Mismos endpoints con `http.server` + sirve la pantalla del sandbox | Sí |

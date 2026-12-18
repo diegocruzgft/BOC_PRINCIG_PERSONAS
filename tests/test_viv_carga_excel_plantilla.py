@@ -1,4 +1,4 @@
-"""Cargue Excel de las HU VIV_014, 015, 016, 018, 019, 021 y 022 con la plantilla plantilla_backend_cargue v1: entidad Viv*, repositorio
+"""Cargue Excel de las HU VIV_014, 015, 016, 019, 021 y 022 con la plantilla plantilla_backend_cargue v1: entidad Viv*, repositorio
 Viv*Repository, caso de uso LoadViv*UseCase y script de TBL_CONF_GRID. Una sola suite dirigida por datos (un caso por HU).
 El repositorio usa el doble en memoria del acceso a datos (in_memory_viv_bulk_db), que reproduce el SP con su mismo contrato ok/message."""
 import glob
@@ -13,14 +13,12 @@ from application.use_cases.load_viv_aju_cumplmnt_ro_use_case import LoadVivAjuCu
 from application.use_cases.load_viv_costo_riesgo_pi_use_case import LoadVivCostoRiesgoPiUseCase
 from application.use_cases.load_viv_costo_riesgo_use_case import LoadVivCostoRiesgoUseCase
 from application.use_cases.load_viv_factor_ajuste_ftp_use_case import LoadVivFactorAjusteFtpUseCase
-from application.use_cases.load_viv_opex_use_case import LoadVivOpexUseCase
 from application.use_cases.load_viv_otros_ing_egr_use_case import LoadVivOtrosIngEgrUseCase
 from application.use_cases.load_viv_rentab_obj_use_case import LoadVivRentabObjUseCase
 from domain.entities.parameters_home_loan.viv_aju_cumplmnt_ro import VivAjuCumplmntRo
 from domain.entities.parameters_home_loan.viv_costo_riesgo import VivCostoRiesgo
 from domain.entities.parameters_home_loan.viv_costo_riesgo_pi import VivCostoRiesgoPi
 from domain.entities.parameters_home_loan.viv_factor_ajuste_ftp import VivFactorAjusteFtp
-from domain.entities.parameters_home_loan.viv_opex import VivOpex
 from domain.entities.parameters_home_loan.viv_otros_ing_egr import VivOtrosIngEgr
 from domain.entities.parameters_home_loan.viv_rentab_obj import VivRentabObj
 from infrastructure.repositories.adjustment_compliance_target_profitability_home_loan_repository import AdjustmentComplianceTargetProfitabilityHomeLoanRepository
@@ -39,7 +37,6 @@ from infrastructure.repositories.viv_factor_ajuste_ftp_repository import VivFact
 from infrastructure.repositories.viv_opex_repository import VivOpexRepository
 from infrastructure.repositories.viv_otros_ing_egr_repository import VivOtrosIngEgrRepository
 from infrastructure.repositories.viv_rentab_obj_repository import VivRentabObjRepository
-from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase
 from application.use_cases.load_ftp_rate_home_loan_params_use_case import LoadFtpRateHomeLoanParamsUseCase
 from application.use_cases.load_risk_cost_home_loan_params_use_case import LoadRiskCostHomeLoanParamsUseCase
 from application.use_cases.load_risk_cost_pi_home_loan_params_use_case import LoadRiskCostPiHomeLoanParamsUseCase
@@ -51,12 +48,6 @@ from utils.errors import AppError
 SQL_DIR = os.path.join(s.ROOT, "db", "sql")
 INT32 = 2**31 - 1
 INT64 = 2**63 - 1
-# VIV_018: el SP de esta rama es el del flujo anterior; el doble reproduce el SP alineado a la plantilla (SP_MERGE_VIV_TASAS_OPEX con @items_json y @truncate)
-OPEX_SPEC = SpSpec(param_type="opex_vivienda", hu="VIV_018", sp="ADMMPP_PR.SP_MERGE_VIV_TASAS_OPEX", table="ADMMPP.TBL_VIV_TASAS_OPEX", real=False,
-                   fields=(Cat("segmento", "segmentos", "NUM_ID_SEGMENTO", "Segmento", key=True), Cat("linea", "lineas", "NUM_ID_PRODUCTOS_TIPO_CREDITO", "Línea", key=True),
-                           Int("rango_plazo_inferior", "NUM_RANGO_PLAZO_INFERIOR", "Rango plazo inferior", key=True), Int("rango_monto_inferior", "NUM_RANGO_MONTO_INFERIOR", "Rango monto inferior", hi=INT64, key=True),
-                           Pct("opex_ea", "NUM_OPEX_EA", "OPEX EA", 0, 100)))
-
 SEG, LIN, PROD, TASA, DEST, CLU, RCLU, EST = "SEG_FICTICIO_A", "LINEA_FICTICIA_1", "VIVIENDA", "TASA_FICTICIA_FIJA", "DESTINO_FICTICIO_1", "CLUSTER_FICTICIO_A", "RANGO_FICTICIO_1", "Nuevo"
 
 
@@ -67,10 +58,6 @@ def case(hu, entity, usecase, repo, old_use_case, spec, grid, sp, sql_file, fiel
 
 
 CASES = [
-    case("VIV_018", VivOpex, LoadVivOpexUseCase, VivOpexRepository, LoadOpexHomeLoanParamsUseCase, OPEX_SPEC, "viv_opex", "ADMMPP_PR.SP_MERGE_VIV_TASAS_OPEX", "31_conf_grid_viv_opex.sql",
-         [("segmento", "text"), ("linea", "text"), ("rango_plazo_inferior", "int", 0, INT32), ("rango_monto_inferior", "int", 0, INT64), ("opex_ea", "pct", 0, 100)],
-         [SEG, LIN, 60, 1000000, 0.0235], dict(segmento=SEG, linea=LIN, rango_plazo_inferior=60, rango_monto_inferior=1000000, opex_ea=2.35),
-         {"Segmento": SEG, "Linea": LIN, "RangoPlazoInferior": 60, "RangoMontoInferior": 1000000, "OpexEa": 2.35}),
     case("VIV_014", VivFactorAjusteFtp, LoadVivFactorAjusteFtpUseCase, VivFactorAjusteFtpRepository, LoadFtpRateHomeLoanParamsUseCase, FtpRateHomeLoanRepository.SP_SPEC, "viv_factor_ajuste_ftp",
          "ADMMPP_PR.SP_MERGE_VIV_FACTOR_AJUSTE_FTP", "32_conf_grid_viv_factor_ajuste_ftp.sql",
          [("producto", "text"), ("tipo_tasa", "text"), ("plazo", "int", 1, INT32), ("factor_ajuste_ftp", "pct", -100, 100)],
@@ -144,8 +131,6 @@ class EntidadTest(unittest.TestCase):
 
     def test_plazo_y_monto_van_en_su_propia_clave(self):
         """Error original: RangoPlazoInferior se enviaba con el valor del monto."""
-        data = VivOpex(segmento=SEG, linea=LIN, rango_plazo_inferior=60, rango_monto_inferior=1000000, opex_ea=2.35, user="ana").to_dict()
-        self.assertEqual((data["RangoPlazoInferior"], data["RangoMontoInferior"]), (60, 1000000))
         data = VivCostoRiesgo(segmento=SEG, linea=LIN, rango_plazo_inferior=36, rango_monto_inferior=2500000, rango_score_inferior=650, subrogacion=True, estado_garantia=EST, cor_score_ea=1.25, user="ana").to_dict()
         self.assertEqual((data["RangoPlazoInferior"], data["RangoMontoInferior"], data["RangoScoreInferior"]), (36, 2500000, 650))
 
@@ -172,11 +157,6 @@ class EntidadTest(unittest.TestCase):
                         with self.subTest(hu=c["hu"], field=spec[0], value=value):
                             data = c["entity"](user="ana", **dict(c["kwargs"], **{spec[0]: value})).to_dict()
                             self.assertEqual(data["".join(p.capitalize() for p in spec[0].split("_"))], value)
-
-    def test_entero_se_envia_como_entero(self):
-        data = VivOpex(segmento=SEG, linea=LIN, rango_plazo_inferior=60.0, rango_monto_inferior=1000000.0, opex_ea=0, user="ana").to_dict()
-        self.assertIsInstance(data["RangoPlazoInferior"], int)
-        self.assertIsInstance(data["RangoMontoInferior"], int)
 
 
 class CasoDeUsoTest(unittest.TestCase):
@@ -232,8 +212,8 @@ class CasoDeUsoTest(unittest.TestCase):
     def test_filas_vacias_se_descartan_y_el_numero_de_fila_es_el_del_excel(self):
         c = CASES[0]
         bad = list(c["excel_row"])
-        bad[4] = "abc"
-        error = raises(self, "VALIDATION_ERROR", c["usecase"](self.repo(c)).execute, excel(c, [c["excel_row"], [None] * 5, bad]), "ana", "caso")
+        bad[next(i for i, f in enumerate(c["fields"]) if f[1] == "pct")] = "abc"
+        error = raises(self, "VALIDATION_ERROR", c["usecase"](self.repo(c)).execute, excel(c, [c["excel_row"], [None] * len(bad), bad]), "ana", "caso")
         self.assertIn("Error en la fila 4:", error.message)
 
     def test_mensaje_del_sp_se_devuelve_como_error(self):
@@ -254,7 +234,7 @@ class CasoDeUsoTest(unittest.TestCase):
                 self.assertRegex(error.message, "ya existe|duplicados")  # texto propio del SP de cada HU (VIV_016: SP real)
 
     def test_archivo_sin_registros(self):
-        c = CASES[1]
+        c = CASES[0]
         error = raises(self, "VALIDATION_ERROR", c["usecase"](self.repo(c)).execute, excel(c, []), "ana", "caso")
         self.assertEqual(error.message, "No se encontraron registros para procesar.")
 
@@ -282,9 +262,9 @@ class CasoDeUsoTest(unittest.TestCase):
 
     def test_columna_faltante_y_columna_duplicada(self):
         c = CASES[0]
-        error = raises(self, "VALIDATION_ERROR", c["usecase"](self.repo(c)).execute, excel(c, [c["excel_row"][:4]], headers(c)[:4]), "ana", "caso")
-        self.assertIn("OPEX_EA", error.message)
-        error = raises(self, "VALIDATION_ERROR", c["usecase"](self.repo(c)).execute, excel(c, [c["excel_row"] + [1]], headers(c) + ["segmento"]), "ana", "caso")
+        error = raises(self, "VALIDATION_ERROR", c["usecase"](self.repo(c)).execute, excel(c, [c["excel_row"][:-1]], headers(c)[:-1]), "ana", "caso")
+        self.assertIn(headers(c)[-1], error.message)
+        error = raises(self, "VALIDATION_ERROR", c["usecase"](self.repo(c)).execute, excel(c, [c["excel_row"] + [1]], headers(c) + [headers(c)[0].lower()]), "ana", "caso")
         self.assertIn("duplicadas", error.message)
 
     def test_error_de_base_de_datos_es_db_write_error(self):
@@ -296,7 +276,7 @@ class CasoDeUsoTest(unittest.TestCase):
                 self.assertEqual(error.details["reason"], "sin conexion")
 
     def test_reemplazo_total(self):
-        c = CASES[1]
+        c = CASES[0]
         repo = self.repo(c)
         other = [PROD, "TASA_FICTICIA_VARIABLE", 60, 0.01]
         c["usecase"](repo).execute(excel(c, [c["excel_row"], other]), "ana", "caso")
@@ -310,9 +290,9 @@ class CasoDeUsoTest(unittest.TestCase):
             with self.subTest(cell=cell):
                 repo = self.repo(c)
                 row = list(c["excel_row"])
-                row[4] = cell
+                row[3] = cell
                 c["usecase"](repo).execute(excel(c, [row]), "ana", "caso")
-                self.assertEqual(json.loads(repo.db.calls[0][1]["items_json"])[0]["OpexEa"], expected)
+                self.assertEqual(json.loads(repo.db.calls[0][1]["items_json"])[0]["FactorAjusteFtp"], expected)
 
     def test_viv_019_agrega_el_producto_fijo_de_la_hu(self):
         c = next(x for x in CASES if x["hu"] == "VIV_019")
