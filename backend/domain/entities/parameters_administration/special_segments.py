@@ -28,7 +28,8 @@ class SpecialSegments:
 
 @dataclass
 class SpecialSegmentsCatalogs:
-    """Valores vigentes de los catalogos contra los que valida el cargue (S114-3)."""
+    """Valores vigentes de los catalogos contra los que valida el SP (S114-3, pasos 6 a 8). Solo los usa el doble en memoria como sus tablas
+    de catalogo; el repositorio SQL no los lee (los lee el SP)."""
     segmentos_especiales: List[str] = field(default_factory=list)
     segmentos: List[str] = field(default_factory=list)
     destinos: List[str] = field(default_factory=list)

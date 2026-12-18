@@ -2,6 +2,7 @@
 cargue, errores por fila, resultado del cargue y paginacion. Sin SQL ni HTTP. (En el real existen equivalentes en los casos de uso
 de cargue actuales: reutilizarlos por nombre y borrar esta copia.)"""
 import unicodedata
+from decimal import Decimal
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Optional
@@ -39,6 +40,17 @@ def norm(value):
 
 def is_blank(v):
     return v is None or (isinstance(v, str) and v.strip() == "")
+
+
+def cell_text(v):
+    """Celda del Excel -> texto para el SP (None si esta vacia). Numeros de Excel: 1.0 -> "1"; 0.9 -> "0.9" (sin notacion cientifica)."""
+    if is_blank(v):
+        return None
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else format(Decimal(repr(v)), "f")
+    return norm(v)
 
 
 def read_table(data, valid_columns):

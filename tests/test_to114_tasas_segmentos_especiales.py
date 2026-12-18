@@ -1,15 +1,14 @@
 """HU TO_114 Tasas segmentos especiales. Supuestos S114-1..3 (ver docs/ola4)."""
 import base64
 import json
-import os
 import threading
 import unittest
 import urllib.error
 import urllib.request
-from unittest import mock
 
 import support_ola4 as s
 from domain.exceptions import InvalidRequest
+from infrastructure.repositories import in_memory_sp_merge_tasas_seg_especiales as sp
 import local_runner_ola4
 
 PT = "special_segments"
@@ -51,36 +50,74 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(s.codes(r), ["ERROR_REPOSITORIO"])
         self.assertEqual(s.snapshot(self.repo, PT), before)
 
-    def test_catalogos_s114_3(self):
-        r = self.load([s.sse_row(se="NO_EXISTE", sg="SEG_X", d="DEST_X")])
-        self.assertEqual(s.codes(r), ["FUERA_DE_CATALOGO"] * 3)
-        self.assertEqual([e["columna"] for e in r.errors], ["SEGMENTO ESPECIAL", "SEGMENTO", "DESTINO"])
-        self.assertEqual(r.errors[0]["fila"], 2)
+    def test_catalogos_s114_3_los_valida_el_sp_con_una_lista_unica(self):
+        # el SP responde con el primer paso que falla (7: segmentos especiales), sin errores por fila
+        r = self.load([s.sse_row(se="NO_EXISTE", sg="SEG_X", d="DEST_X"), s.sse_row(se="otro_no_existe")])
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
+        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_NO_SEGMENTOS_ESPECIALES + "NO_EXISTE, otro_no_existe")
+        self.assertEqual((r.errors[0]["fila"], r.errors[0]["columna"]), (None, None))
+        self.assertEqual(self.repo["file_load_control"].get_loads(PT)[-1].resultado, "RECHAZADO")
+
+    def test_pasos_7_y_8_segmento_y_destino_en_ese_orden(self):
+        r = self.load([s.sse_row(sg="SEG_X", d="DEST_X")])
+        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_NO_SEGMENTOS + "SEG_X")
+        r = self.load([s.sse_row(d="DEST_X"), s.sse_row(d="DEST_Y")])
+        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_NO_DESTINOS + "DEST_X, DEST_Y")
 
     def test_catalogo_sin_distinguir_mayusculas_y_guarda_escritura_del_catalogo(self):
         r = self.load([s.sse_row(sg="seg_ficticio_a")])
         self.assertTrue(r.ok, r.errors)
         self.assertEqual(s.snapshot(self.repo, PT)[0]["segmento"], "SEG_FICTICIO_A")
 
-    def test_bandera_apagada_no_valida_catalogos(self):
-        with mock.patch.dict(os.environ, {"OLA4_S114_VALIDATE_CATALOGS": "0"}):
-            r = self.load([s.sse_row(se="CUALQUIERA", sg="SEG_X", d="DEST_X")])
-        self.assertTrue(r.ok, r.errors)
-
     def test_catalogo_se_lee_del_repositorio(self):
         self.repo[PT].catalogs.destinos.append("DESTINO_NUEVO")
         self.assertTrue(self.load([s.sse_row(d="DESTINO_NUEVO")]).ok)
 
-    def test_campo_obligatorio_y_bandera(self):
+    def test_campo_obligatorio_lo_valida_el_sp(self):
         r = self.load([s.sse_row(estado=None)])
-        self.assertEqual((s.codes(r), r.errors[0]["columna"]), (["VALOR_AUSENTE"], "ESTADO"))
-        with mock.patch.dict(os.environ, {"OLA4_S114_REQUIRE_ALL_FIELDS": "0"}):
-            self.assertTrue(self.load([s.sse_row(estado=None)]).ok)
+        self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
 
-    def test_tasa_invalida(self):
-        r = self.load([s.sse_row(tasa="abc"), s.sse_row(tasa=-1, d="DESTINO_FICTICIO_2")])
-        self.assertEqual(s.codes(r), ["VALOR_INVALIDO"] * 2)
-        self.assertEqual([e["fila"] for e in r.errors], [2, 3])
+    def test_tasa_invalida_o_negativa(self):
+        r = self.load([s.sse_row(tasa="abc")])
+        self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
+        r = self.load([s.sse_row(tasa=-1)])
+        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_TASA)
+
+    def test_tasa_acepta_porcentaje_y_coma_sin_convertir(self):
+        r = self.load([s.sse_row(tasa="1.5%"), s.sse_row(tasa="2,25", d="DESTINO_FICTICIO_2")])
+        self.assertTrue(r.ok, r.errors)
+        self.assertEqual(sorted(str(x["tasa_especial_mv"]) for x in s.snapshot(self.repo, PT)), ["1.5000", "2.2500"])
+
+    def test_sin_llave_unica_no_hay_mensaje_de_duplicado(self):
+        r = self.load([s.sse_row(), s.sse_row()])
+        self.assertTrue(r.ok, r.errors)
+        self.assertEqual(r.loaded, 2)
+
+    def test_orden_de_los_pasos_del_sp(self):
+        # sin registros < obligatorios < rango < catalogos
+        run = lambda items, truncate=True: sp.run(json.dumps(items), truncate, segmentos_especiales=["A"], segmentos=["B"], destinos=["C"],
+                                                  table=[], now=None)[0]
+        good = {"SegmentoEspecial": "a", "Segmento": "b", "Destino": "c", "SeguroCuotaProtegida": "SI", "SeguroViveLaVida": "NO",
+                "TasaEspecialMv": "1", "FechaVigencia": "2026-01-01", "Estado": "ACTIVO"}
+        self.assertEqual(sp.run("no es json", True, segmentos_especiales=[], segmentos=[], destinos=[], table=[], now=None)[0].message, sp.MSG_JSON)
+        self.assertEqual(run([]).message, sp.MSG_EMPTY)
+        self.assertEqual(run([dict(good, Estado=None, TasaEspecialMv="-1", Destino="x")]).message, sp.MSG_REQUIRED)
+        self.assertEqual(run([dict(good, TasaEspecialMv="-1", Destino="x")]).message, sp.MSG_TASA)
+        self.assertEqual(run([dict(good, Destino="x")]).message, sp.MSG_NO_DESTINOS + "x")
+        ok = run([good])
+        self.assertEqual((ok.ok, ok.message, ok.insertados, ok.actualizados, ok.afectados), (True, None, 1, 0, 1))
+
+    def test_truncate_cero_agrega_sin_borrar_y_omite_filas_identicas(self):
+        table = []
+        item = {"SegmentoEspecial": "SEG_ESPECIAL_FICTICIO_1", "Segmento": "SEG_FICTICIO_A", "Destino": "DESTINO_FICTICIO_1",
+                "SeguroCuotaProtegida": "SI", "SeguroViveLaVida": "NO", "TasaEspecialMv": "0.9", "FechaVigencia": "2026-12-01", "Estado": "ACTIVO"}
+        cats = dict(segmentos_especiales=["SEG_ESPECIAL_FICTICIO_1"], segmentos=["SEG_FICTICIO_A"], destinos=["DESTINO_FICTICIO_1"])
+        res, table = sp.run(json.dumps([item]), False, table=table, now=None, **cats)
+        self.assertEqual(res.insertados, 1)
+        res, table = sp.run(json.dumps([item, dict(item, Estado="INACTIVO")]), False, table=table, now=None, **cats)
+        self.assertEqual((res.insertados, len(table)), (1, 2))
+        res, table = sp.run(json.dumps([item]), True, table=table, now=None, **cats)
+        self.assertEqual((res.insertados, len(table)), (1, 1))
 
     def test_columna_faltante_y_adicional(self):
         r = s.load(self.repo, PT, s.xlsx([s.sse_row()[:7]], s.SSE_COLS[:7]))
@@ -139,7 +176,8 @@ class FixturesTest(unittest.TestCase):
 
     def test_fuera_de_catalogo(self):
         r = self.run_file("tasas_segmentos_especiales_fuera_de_catalogo.xlsx")
-        self.assertEqual([(e["fila"], e["columna"]) for e in r.errors], [(3, "SEGMENTO ESPECIAL"), (4, "SEGMENTO"), (5, "DESTINO")])
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
+        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_NO_SEGMENTOS_ESPECIALES + "NO_EXISTE")
 
     def test_columna_faltante(self):
         self.assertEqual(s.codes(self.run_file("tasas_segmentos_especiales_columna_faltante.xlsx")), ["COLUMNA_FALTANTE"])

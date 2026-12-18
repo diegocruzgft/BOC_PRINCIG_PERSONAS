@@ -1,12 +1,13 @@
 """HU TO_116 Planta comercial. Supuestos S116-1..3 (ver docs/ola4)."""
-import os
+import json
 import unittest
-from unittest import mock
 
 import support_ola4 as s
+from application.use_cases.load_commercial_plant_use_case import SP_DUPLICATE_MESSAGE
+from infrastructure.repositories import in_memory_sp_merge_planta_comercial as sp
 
 PT = "commercial_plant"
-MSG = "El registro que intenta cargar ya existe para la llave "
+MSG = "El archivo contiene códigos comerciales duplicados."   # mensaje REAL de SP_INSERT_PLANTA_COMERCIAL (no es S0 v2)
 
 
 class LoadTest(unittest.TestCase):
@@ -21,49 +22,61 @@ class LoadTest(unittest.TestCase):
         self.assertTrue(r.ok, r.errors)
         self.assertEqual(r.loaded, 2)
 
-    def test_criterio1_duplicado_exacto_rechaza_todo_el_cargue_con_filas(self):
+    def test_mensaje_real_del_sp_existente(self):
+        self.assertEqual(SP_DUPLICATE_MESSAGE, sp.MSG_DUP)
+        self.assertEqual(MSG, sp.MSG_DUP)
+
+    def test_criterio1_duplicado_exacto_rechaza_todo_el_cargue(self):
         self.load([s.pc_row("OLD1")])
         before = s.snapshot(self.repo, PT)
         r = self.load([s.pc_row("COM001"), s.pc_row("COM002"), s.pc_row("COM001", "otro")])
         self.assertFalse(r.ok)
-        self.assertEqual(len(r.errors), 1)
+        self.assertEqual(len(r.errors), 1)  # un solo mensaje del SP, sin llave ni filas
         e = r.errors[0]
-        self.assertEqual((e["codigo"], e["fila"], e["filas"]), ("LLAVE_DUPLICADA", 4, [2, 4]))
-        self.assertEqual(e["mensaje"], MSG + "COM001")
+        self.assertEqual((e["codigo"], e["mensaje"], e["fila"]), ("LLAVE_DUPLICADA", MSG, None))
+        self.assertNotIn("filas", e)
         self.assertEqual(s.snapshot(self.repo, PT), before)  # no se cargo ninguna fila, ni siquiera las validas
         self.assertEqual(self.repo["file_load_control"].get_loads(PT)[-1].resultado, "RECHAZADO")
 
     def test_duplicado_sin_distinguir_mayusculas_ni_espacios(self):
-        for variante in ("com001", " COM001 ", "Com 001", "C O M0 01"):
+        for variante in ("com001", " COM001 ", "Com 001", "C O M0 01", "COM\u00a0001"):
             r = self.load([s.pc_row("COM001"), s.pc_row(variante)])
-            self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"], variante)
-            self.assertEqual(r.errors[0]["fila"], 3)
+            self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["LLAVE_DUPLICADA"], MSG), variante)
 
-    def test_bandera_apagada_solo_recorta_bordes_y_distingue_mayusculas(self):
-        with mock.patch.dict(os.environ, {"OLA4_S116_DUP_IGNORE_CASE_AND_SPACES": "0"}):
-            self.assertTrue(self.load([s.pc_row("COM001"), s.pc_row("com001"), s.pc_row("COM 001")]).ok)
-            self.assertEqual(s.codes(self.load([s.pc_row("COM001"), s.pc_row(" COM001 ")])), ["LLAVE_DUPLICADA"])
-
-    def test_varios_duplicados_y_triple(self):
+    def test_varios_duplicados_y_triple_un_solo_mensaje(self):
         r = self.load([s.pc_row("A1"), s.pc_row("B1"), s.pc_row("a1"), s.pc_row("b1"), s.pc_row("A 1")])
-        self.assertEqual([(e["fila"], e["filas"]) for e in r.errors], [(4, [2, 4, 6]), (5, [3, 5]), (6, [2, 4, 6])])
+        self.assertEqual([(e["codigo"], e["mensaje"]) for e in r.errors], [("LLAVE_DUPLICADA", MSG)])
 
     def test_codigo_numerico_de_excel(self):
         self.assertEqual(s.codes(self.load([s.pc_row(1001), s.pc_row(1001.0)])), ["LLAVE_DUPLICADA"])
         self.assertTrue(self.load([s.pc_row(1001), s.pc_row(1002)]).ok)
         self.assertEqual(s.snapshot(self.repo, PT)[0]["codigo"], "1001")
 
-    def test_codigo_vacio_y_campos_obligatorios(self):
-        r = self.load([s.pc_row(None)])
-        self.assertEqual((s.codes(r), r.errors[0]["columna"]), (["VALOR_AUSENTE"], "CÓDIGO DEL COMERCIAL"))
-        r = self.load([s.pc_row(zona=None)])
-        self.assertEqual(s.codes(r), ["VALOR_AUSENTE"])
-        with mock.patch.dict(os.environ, {"OLA4_S116_REQUIRE_ALL_FIELDS": "0"}):
-            self.assertTrue(self.load([s.pc_row(zona=None)]).ok)
+    def test_codigo_vacio_y_campos_obligatorios_los_valida_el_sp(self):
+        for row in (s.pc_row(None), s.pc_row(zona=None), s.pc_row(usuario=None)):
+            r = self.load([row])
+            self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
 
     def test_codigo_vacio_no_se_toma_como_duplicado(self):
         r = self.load([s.pc_row(None), s.pc_row(None, "x")])
-        self.assertEqual(s.codes(r), ["VALOR_AUSENTE"] * 2)
+        self.assertEqual((s.codes(r), r.errors[0]["mensaje"]), (["VALIDACION_SP"], sp.MSG_REQUIRED))
+
+    def test_orden_de_los_pasos_del_sp(self):
+        run = lambda items, truncate=True, table=(): sp.run(json.dumps(items) if not isinstance(items, str) else items, truncate,
+                                                            table=list(table), now=None)
+        good = {"Codigo": "A", "UsuarioComercialOriginador": "u", "ZonaComercial": "z"}
+        self.assertEqual(run("no es json")[0].message, sp.MSG_JSON)
+        self.assertEqual(run([])[0].message, sp.MSG_EMPTY)
+        self.assertEqual(run([dict(good, ZonaComercial=None), dict(good, Codigo="a")])[0].message, sp.MSG_REQUIRED)
+        self.assertEqual(run([good, dict(good, Codigo=" a ")])[0].message, sp.MSG_DUP)
+        res, new = run([good])
+        self.assertEqual((res.ok, res.message, res.insertados, res.actualizados, res.afectados), (True, None, 1, 0, 1))
+
+    def test_truncate_cero_agrega_solo_codigos_nuevos(self):
+        good = {"Codigo": "A", "UsuarioComercialOriginador": "u", "ZonaComercial": "z"}
+        _, table = sp.run(json.dumps([good]), True, table=[], now=None)
+        res, table = sp.run(json.dumps([dict(good, Codigo="a 1"), dict(good, Codigo=" A ")]), False, table=table, now=None)
+        self.assertEqual((res.insertados, [t["codigo"] for t in table]), (1, ["A", "a 1"]))
 
     def test_reemplazo_total_y_columna_faltante(self):
         self.load([s.pc_row("A"), s.pc_row("B")])
@@ -111,9 +124,8 @@ class FixturesTest(unittest.TestCase):
 
     def test_duplicados(self):
         r = self.run_file("planta_comercial_duplicados.xlsx")
-        self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"] * 2)
-        self.assertEqual([e["fila"] for e in r.errors], [4, 7])
-        self.assertTrue(all(e["mensaje"].startswith(MSG) for e in r.errors))
+        self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
+        self.assertEqual(r.errors[0]["mensaje"], MSG)
 
     def test_columna_faltante(self):
         self.assertEqual(s.codes(self.run_file("planta_comercial_columna_faltante.xlsx")), ["COLUMNA_FALTANTE"])

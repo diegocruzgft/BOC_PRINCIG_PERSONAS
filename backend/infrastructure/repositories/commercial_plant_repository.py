@@ -1,15 +1,15 @@
-"""CommercialPlantRepository (TO_116): acceso a datos SQL Server de Planta comercial. SOLO accede a datos: la validacion de Codigo
-duplicado es del caso de uso (LoadCommercialPlantUseCase), no de este repositorio ni del SP. ESCRITO Y NO EJECUTADO.
-Consultas parametrizadas; mapeo EXPLICITO columna fisica -> atributo (_COLUMNS). Metodos: get_all, replace_all
-(llama ADMMPP_PR.SP_MERGE_PLANTA_COMERCIAL: reemplazo total en una transaccion).
+"""CommercialPlantRepository (TO_116): acceso a datos SQL Server de Planta comercial. SOLO accede a datos: el rechazo de Codigo
+duplicado lo hace el SP (mensaje real "El archivo contiene códigos comerciales duplicados."); este repositorio lo devuelve tal cual.
+ESCRITO Y NO EJECUTADO. Consultas parametrizadas; mapeo EXPLICITO columna fisica -> atributo (_COLUMNS). Metodos: get_all y merge
+(llama ADMMPP_PR.SP_MERGE_PLANTA_COMERCIAL, sustituto de sandbox de SP_INSERT_PLANTA_COMERCIAL, con @items_json y @truncate e
+interpreta la fila ok/message/insertados/actualizados/afectados).
 Nombre de archivo reutilizado del real (commercial_plant_repository.py): ver docs/CAMBIOS_POR_CAPA.md para el cambio a aplicar alli.
 El doble de pruebas en memoria (in_memory_commercial_plant_repository.py) implementa esta misma interfaz."""
-import json
-from datetime import datetime
 from typing import List, Tuple
 
 import config
 from domain.entities.parameters_administration.commercial_plant import CommercialPlant
+from domain.entities.parameters_administration.sp_load_result import SpLoadResult
 from domain.exceptions import RepositoryError
 from infrastructure import database
 
@@ -29,16 +29,18 @@ class CommercialPlantRepository:
         with self._connect() as cn:
             return cn.cursor().execute(sql, params).fetchall()
 
-    def replace_all(self, records: List[CommercialPlant], user: str) -> Tuple[int, datetime]:
-        """Reemplazo TOTAL en una sola transaccion (SP). -> (registros reemplazados, fecha de cargue UTC).
-        Lanza RepositoryError sin dejar cambios."""
-        payload = json.dumps([{_PHYSICAL[attr]: getattr(r, attr) for attr in config.COMMERCIAL_PLANT_FIELDS} for r in records])
+    def merge(self, items_json: str, truncate: bool) -> SpLoadResult:
+        """Llama el SP: @truncate = 1 reemplaza todo, todo o nada. Devuelve ok/message/contadores del SP y las filas que habia antes
+        (para la auditoria). Lanza RepositoryError si falla el acceso a la base (sin cambios)."""
+        view = config.VIEWS_BY_PARAM_TYPE[config.COMMERCIAL_PLANT]
         try:
+            previous = self._all("SELECT COUNT(*) FROM %s" % view)[0][0]
             with self._connect() as cn:
-                row = cn.cursor().execute("EXEC ADMMPP_PR.SP_MERGE_PLANTA_COMERCIAL @JSON=?, @USUARIO=?", (payload, user)).fetchone()
-            return row[1], row[2]
-        except Exception as exc:  # el SP hizo ROLLBACK
+                row = cn.cursor().execute("EXEC ADMMPP_PR.SP_MERGE_PLANTA_COMERCIAL @items_json=?, @truncate=?",
+                                          (items_json, 1 if truncate else 0)).fetchone()
+        except Exception as exc:
             raise RepositoryError(str(exc))
+        return SpLoadResult(bool(row[0]), row[1], row[2], row[3], row[4], previous)
 
     def get_all(self, page: int, page_size: int) -> Tuple[List[CommercialPlant], int]:
         """Orden de la HU (zona comercial ascendente), paginado. -> (entidades, total)."""

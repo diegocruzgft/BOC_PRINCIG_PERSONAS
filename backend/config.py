@@ -94,30 +94,12 @@ HISTORY_COLUMNS = ["Producto", "Usuario que hizo el cargue", "Fecha de cargue", 
 NO_DATA_MESSAGE = "Sin información para el rango seleccionado"  # S117-4
 
 
+# NOTA: las banderas OLA4_S114_VALIDATE_CATALOGS, OLA4_S114_REQUIRE_ALL_FIELDS, OLA4_S116_DUP_IGNORE_CASE_AND_SPACES y
+# OLA4_S116_REQUIRE_ALL_FIELDS se RETIRARON: esas reglas las hace ahora el SP (el backend no las duplica) y un SP no lee variables de entorno.
 # --- Banderas de supuestos "por confirmar" de la Ola 4 (unico lugar donde se encienden o apagan; se leen en cada llamada). ---
 # Cada una indica el supuesto (S-code, Kora > supuestos_triage_sf216) que la origina; variables de entorno OLA4_* (ver .env.example).
 def _flag(name, default):
     return env(name, default).strip().lower() in ("1", "true", "si", "yes", "on")
-
-
-def s114_validate_catalogs():
-    """S114-3 (POR CONFIRMAR: la tabla de la HU dice N/A): Segmento especial, Segmento y Destino contra catalogos."""
-    return _flag("OLA4_S114_VALIDATE_CATALOGS", "1")
-
-
-def s114_require_all_fields():
-    """Sin supuesto propio: el molde tiene `skipEmptyCellsValidation`, es decir, por defecto se validan celdas vacias."""
-    return _flag("OLA4_S114_REQUIRE_ALL_FIELDS", "1")
-
-
-def s116_dup_ignore_case_and_spaces():
-    """S116-1: el duplicado de Codigo no distingue mayusculas ni espacios."""
-    return _flag("OLA4_S116_DUP_IGNORE_CASE_AND_SPACES", "1")
-
-
-def s116_require_all_fields():
-    """Sin supuesto propio (S116-3: se mantiene lo implementado): el molde valida celdas vacias por defecto."""
-    return _flag("OLA4_S116_REQUIRE_ALL_FIELDS", "1")
 
 
 def s117_enforce_role():
