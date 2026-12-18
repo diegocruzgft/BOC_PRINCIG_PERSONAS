@@ -2,14 +2,14 @@
 
 > **Versión SANDBOX.** El código real del banco (`load_opex_params_use_case.py`, `parameter-definitions.config.ts`,
 > `TBL/VW_TASAS_OPEX`, `SP_MERGE_TASAS_OPEX`) **no está disponible**: todo lo de este repositorio es código propio de la
-> fábrica construido desde el patrón descrito en Kora. Rama: `feature/SF-216-171226`. Datos 100 % ficticios, sin secretos.
+> fábrica construido desde el patrón descrito en Kora. Rama: `feature/SF-216-181226` (refactor a estándares MPP). Datos 100 % ficticios, sin secretos.
 
 ## Qué hay
 | Carpeta | Contenido | ¿Se ejecutó aquí? |
 | --- | --- | --- |
-| `db/sql/` | Esquemas ADMMPP/ADMMPP_PR, tablas de apoyo, `TBL_/VW_OPEX_VIVIENDA`, `SP_MERGE_OPEX_VIVIENDA`, auditoría propuesta | **No** (no hay SQL Server) |
-| `backend/mpp_opex/` | Caso de uso, validaciones, puerto + adaptador en memoria y SQL (pyodbc), config | Sí (memoria); SQL **no** |
-| `backend/function_app.py` | Azure Functions v2 (`get-params`, `load-params`, `get-audit`) | **No** (no hay Core Tools) |
+| `db/sql/` | Esquemas ADMMPP/ADMMPP_PR, tablas de apoyo, `TBL_VIV_TASAS_OPEX`, `VW_VIV_TASAS_OPEX`, `SP_MERGE_VIV_TASAS_OPEX`, auditoría propuesta | **No** (no hay SQL Server) |
+| `backend/` (`api/`, `application/use_cases/`, `domain/entities/parameters_home_loan/`, `infrastructure/repositories/`, `utils/`, `config.py`) | Capas MPP: controlador y blueprint -> casos de uso (reglas de negocio) -> repositorio (SQL Server; doble en memoria para pruebas) -> entidades de dominio | Sí (memoria); SQL **no** |
+| `backend/function_app.py` + `backend/api/opex_home_loan_blueprint.py` | Azure Functions v2 con blueprint (`get-params`, `load-params`, `get-audit`) | **No** (no hay Core Tools) |
 | `backend/local_runner.py` | Mismos 3 endpoints con `http.server` + sirve la pantalla del sandbox | Sí |
 | `front/*.snippet.ts` | Entrada Angular real (**no compilada**) | No |
 | `front/sandbox/` | Pantalla HTML+JS del sandbox (**no es el módulo real**) | Sintaxis JS verificada; flujo por HTTP verificado |
@@ -20,14 +20,14 @@
 ```bash
 python3 backend/local_runner.py                 # arranca en http://127.0.0.1:8077 (RUNNER_PORT para otro puerto)
 # abrir http://127.0.0.1:8077 : cargar tests/fixtures/*.xlsx, filtrar y paginar
-python3 -m unittest discover -s tests           # pruebas
+PYTHONPATH=backend python3 -m unittest discover -s tests   # pruebas
 python3 tests/fixtures/generate_fixtures.py     # regenerar los 6 Excel
 ```
 Reiniciar: botón «Reiniciar sandbox» (o `curl -X POST http://127.0.0.1:8077/sandbox/reset`), o detener y volver a arrancar
 (la base en memoria nace vacía y con los catálogos ficticios). Configuración por variables de entorno: ver `.env.example`
 (`set -a; source .env; set +a`). Con `SANDBOX_REPOSITORY=sql` el runner usa el adaptador SQL (**no probado**).
 
-Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUNTO_TECNICO_OPEX_VIVIENDA.md`.
+Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUNTO_TECNICO_OPEX_VIVIENDA.md`. Pruebas: `PYTHONPATH=backend python3 -m unittest discover -s tests`.
 
 ## Ola 3: tablas administrables (rama `feature/SF-216-171226-ola3`)
 CRUD en pantalla, sin cargue Excel, en el paquete `backend/mpp_admin/` (rutas `/api/admin/*`, pantalla
