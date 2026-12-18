@@ -44,7 +44,7 @@ Limitación de seguridad: el runner y `function_app.py` no autentican (el real d
 
 ## Ola 4 (TO_114, TO_116, TO_117): componentes reutilizados por nombre y cambios a aplicar en los archivos reales
 Detalle por HU en `docs/ola4/OLA4_CAMBIOS_POR_CAPA.md`. Los SP reales existentes **no se modifican** en este repositorio; los cambios que necesitarían están como
-**PROPUESTA pendiente de aprobación del equipo** en ese documento. La validación de duplicados (TO_116) y del rango de fechas (TO_117) está en el **Use Case**, no en el Repository.
+**PROPUESTA pendiente de aprobación del equipo** en ese documento. El rechazo de duplicados (TO_116) lo hace el SP con su mensaje real (`El archivo contiene códigos comerciales duplicados.`); la validación del rango de fechas (TO_117) está en el **Use Case**, no en el Repository.
 
 | HU | Capa | Archivo real (nombre reutilizado) | Equivalente en el sandbox | Cambio a aplicar en el real |
 | --- | --- | --- | --- | --- |
@@ -53,8 +53,8 @@ Detalle por HU en `docs/ola4/OLA4_CAMBIOS_POR_CAPA.md`. Los SP reales existentes
 | TO_114 | Use Case | `load_special_segments_use_case.py` | `LoadSpecialSegmentsUseCase`, `GetSpecialSegmentsUseCase` | Validar catálogos (S114-3) y rechazar el cargue completo con error por fila |
 | TO_114 | SQL | `SP_MERGE_SEGMENTOS_ESPECIALES`, `VW_DETALLES_SEGMENTOS_ESPEC` | `SP_MERGE_TASAS_SEG_ESPECIALES`, `VW_TASAS_SEG_ESPECIALES` | **PROPUESTA** (no aplicada): borrado total en una transacción |
 | TO_116 | Domain | `domain/entities/parameters_administration/commercial_plant.py` | `CommercialPlant` | Sin cambio de atributos |
-| TO_116 | Repository | `commercial_plant_repository.py` | `CommercialPlantRepository` (+ doble) | Orden por zona comercial ascendente (si no lo hace ya el SP/vista); **sin** lógica de duplicados |
-| TO_116 | Use Case | `load_commercial_plant_use_case.py` | `LoadCommercialPlantUseCase`, `GetCommercialPlantUseCase` | Validar Código duplicado (sin mayúsculas ni espacios) antes de llamar al SP; rechazo total con las filas |
+| TO_116 | Repository | `commercial_plant_repository.py` | `CommercialPlantRepository` (+ doble) | Orden por zona comercial ascendente (si no lo hace ya el SP/vista); `merge` llama el SP; **sin** lógica de duplicados |
+| TO_116 | Use Case | `load_commercial_plant_use_case.py` | `LoadCommercialPlantUseCase`, `GetCommercialPlantUseCase` | Validar solo la estructura del Excel y devolver el mensaje del SP (duplicado de Código sin mayúsculas ni espacios; rechazo total) |
 | TO_116 | SQL | `SP_INSERT_PLANTA_COMERCIAL`, `SP_GET_PLANTA_COMERCIAL` | `SP_MERGE_PLANTA_COMERCIAL`, `VW_PLANTA_COMERCIAL` | **PROPUESTA** opcional (no aplicada): índice único sobre el Código normalizado |
 | TO_117 | API / Use Case | endpoint y caso de uso `get-audit` existentes | `get_audit` del controlador, `GetAuditUseCase` | Aceptar `fechaInicio`/`fechaFin`, validar rol, rango (obligatorio, fin >= inicio, 12 meses) y devolver Excel; sin capa nueva |
 | TO_117 | Repository | `file_load_control_repository.py` | `FileLoadControlRepository` (+ doble) | `get_audit` con rango de fechas en UTC (el Use Case convierte desde hora de Colombia) |
