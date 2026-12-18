@@ -1,6 +1,6 @@
 """Caso de uso generico de CREAR / EDITAR un parametro administrable (TO_100 Estamentos, VIV_023 Seguros Vivienda).
-Aqui viven las reglas de negocio de guardado: descripcion obligatoria y largo maximo, Estado valido, llave de unicidad
-(sin distinguir mayusculas ni espacios) y mensaje de duplicado. Solo habla con el Repository (sin SQL).
+Aqui viven las reglas de guardado que el SP NO cubre: descripcion obligatoria y largo maximo, Estado valido y calculo de la
+llave de unicidad (sin distinguir mayusculas ni espacios, configurable). Duplicado y existencia los valida el SP (SP_CRUD_*). Solo habla con el Repository (sin SQL).
 Componente REAL de mismo nombre (no esta en este repo): sustituto minimo; ver docs/CAMBIOS_POR_CAPA.md."""
 import unicodedata
 
@@ -57,28 +57,20 @@ class SaveEntityParamUseCase:
         extra = {"estado": parse_estado(payload.get("estado"))} if self.spec.has_estado else {}
         return self.repo.ENTITY(id=id_, descripcion=desc, descripcion_llave=dup_key(desc), **extra)
 
-    def _duplicate(self, entity):
-        return BusinessRuleError("DUPLICADO", self.spec.dup_message.format(desc=entity.descripcion), "descripcion")
+    @staticmethod
+    def _duplicate(exc):
+        """El mensaje de duplicado lo emite el SP (la unicidad la valida el SP, no se repite aqui): se propaga tal cual."""
+        return BusinessRuleError("DUPLICADO", str(exc), "descripcion")
 
     def execute(self, payload, user, id_=None):
-        """id_ None = crear; con id_ = editar. -> dict JSON del registro guardado."""
-        if id_ is None:
-            entity = self._build(payload)
-            if self.repo.exists_description_key(entity.descripcion_llave, None):
-                raise self._duplicate(entity)
-            try:
-                return to_public(self.repo.create(entity, user))
-            except DuplicateKeyError:        # carrera: otro alta gano entre la consulta y la escritura
-                raise self._duplicate(entity)
-        id_ = parse_id(id_)
-        entity = self._build(payload, id_)
-        if self.repo.get_by_id(id_) is None:
-            raise BusinessRuleError("NO_ENCONTRADO", "No existe el registro con ID %s" % id_)
-        if self.repo.exists_description_key(entity.descripcion_llave, id_):
-            raise self._duplicate(entity)
+        """id_ None = crear; con id_ = editar. -> dict JSON del registro guardado.
+        Valida solo lo que el SP no cubre (cuerpo, descripcion, Estado, ID). Duplicado y existencia los resuelve el SP."""
         try:
-            return to_public(self.repo.update(entity, user))
-        except DuplicateKeyError:
-            raise self._duplicate(entity)
+            if id_ is None:
+                return to_public(self.repo.create(self._build(payload), user))
+            id_ = parse_id(id_)
+            return to_public(self.repo.update(self._build(payload, id_), user))
+        except DuplicateKeyError as exc:
+            raise self._duplicate(exc)
         except RecordNotFoundError:
             raise BusinessRuleError("NO_ENCONTRADO", "No existe el registro con ID %s" % id_)

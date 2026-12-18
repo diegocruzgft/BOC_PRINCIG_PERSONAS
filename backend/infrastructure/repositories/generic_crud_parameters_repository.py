@@ -1,4 +1,4 @@
-"""GenericCrudParametersRepository: LECTURAS genericas (vista, auditoria, existencia de llave) de las tablas administrables.
+"""GenericCrudParametersRepository: LECTURAS genericas (vista, catalogo, auditoria) de las tablas administrables.
 SOLO accede a datos: sin reglas de negocio, sin HTTP, sin casos de uso. Devuelve entidades de dominio.
 Componente REAL de mismo nombre (no esta en este repo): aqui es un sustituto minimo; ver docs/CAMBIOS_POR_CAPA.md para lo
 que hay que verificar/extender en el real. ESCRITO Y NO EJECUTADO: no hay SQL Server ni pyodbc en el entorno de construccion.
@@ -84,15 +84,6 @@ class GenericCrudParametersRepository:
         where = " WHERE %s = 1" % self.STATE_COLUMN if (only_active and self.STATE_COLUMN) else ""
         rows = self._all("SELECT %s FROM %s%s ORDER BY %s" % (self._select(), self.VIEW, where, self.ID_COLUMN))
         return [self._entity(r) for r in rows]
-
-    def exists_description_key(self, key: str, exclude_id: Optional[int]) -> bool:
-        """True si ya hay un registro con esa llave de unicidad (la llave la calcula el caso de uso)."""
-        sql = "SELECT COUNT(*) FROM %s WHERE %s = ?" % (self.VIEW, self.KEY_COLUMN)
-        params = [key]
-        if exclude_id is not None:
-            sql += " AND %s <> ?" % self.ID_COLUMN
-            params.append(exclude_id)
-        return self._all(sql, params)[0][0] > 0
 
     def get_audit(self, page: int, page_size: int) -> Tuple[List[ParameterAudit], int]:
         """Mas reciente primero."""

@@ -39,7 +39,7 @@ class SegurosTest(unittest.TestCase):
         for d in ("SEGURO DE VIDA", " seguro  de vida ", "SeguroDeVida"):
             st, out = self.api.create(descripcion=d, estado="Activo")
             self.assertEqual((st, out["codigo"]), (409, "DUPLICADO"), d)
-            self.assertEqual(out["error"], "El registro que intenta cargar ya existe para la llave " + d.strip())
+            self.assertEqual(out["error"], "El seguro %s ya existe." % d.strip())
         self.assertEqual(self.api.grid()[1]["total"], 1)
 
     def test_editar_descripcion_y_duplicado_al_editar(self):

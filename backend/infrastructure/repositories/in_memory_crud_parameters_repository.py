@@ -1,7 +1,7 @@
 """Base del doble de pruebas EN MEMORIA de las tablas administrables (sandbox y pruebas). Se mezcla con el repositorio real de
 la entidad, p. ej. class InMemoryEstamentoRepository(InMemoryCrudParametersRepository, EstamentoRepository): implementa la
-misma interfaz (get_all, get_by_id, get_catalog, exists_description_key, get_audit, create, update, delete) sin base de datos.
-Cada operacion es atomica bajo un candado (equivale a la transaccion del SP_MERGE_*). Sin reglas de negocio: solo reproduce
+misma interfaz (get_all, get_by_id, get_catalog, get_audit, create, update, delete) sin base de datos.
+Cada operacion es atomica bajo un candado (equivale a la transaccion del SP_CRUD_*). Sin reglas de negocio: solo reproduce
 lo que hacen la tabla y el SP (consecutivo, llave unica, auditoria). Datos FICTICIOS iguales a los de db/sql/1x_*.sql."""
 import dataclasses
 import json
@@ -48,9 +48,9 @@ class InMemoryCrudParametersRepository:
         return next((r for r in self._rows if r.id == id_), None)
 
     def _check_key(self, entity, exclude_id=None):
-        # la llave la calcula el caso de uso; el doble solo hace cumplir la unicidad como el indice UQ_ del SP
+        # la llave la calcula el caso de uso; el doble hace cumplir la unicidad y emite el mismo mensaje que el SP (DUP_MESSAGE)
         if any(r.descripcion_llave == entity.descripcion_llave and r.id != exclude_id for r in self._rows):
-            raise DuplicateKeyError("ERR_DUPLICADO")
+            raise DuplicateKeyError(self.DUP_MESSAGE.format(desc=entity.descripcion))
 
     def _log(self, user, op, id_, old, new):
         dump = lambda e: json.dumps(to_public(e), ensure_ascii=False) if e else None  # noqa: E731
@@ -90,10 +90,6 @@ class InMemoryCrudParametersRepository:
         if only_active and self.STATE_COLUMN:
             rows = [r for r in rows if r.estado]
         return [dataclasses.replace(r) for r in rows]
-
-    def exists_description_key(self, key, exclude_id):
-        with self._lock:
-            return any(r.descripcion_llave == key and r.id != exclude_id for r in self._rows)
 
     def get_audit(self, page, page_size):
         with self._lock:

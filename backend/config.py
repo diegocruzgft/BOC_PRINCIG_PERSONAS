@@ -80,7 +80,6 @@ class AdminParameterSpec:
     hu: str
     title: str
     max_desc: int
-    dup_message: str              # {desc} = descripcion digitada
     has_estado: bool = False
     deletable: bool = True
     block_delete_if_in_use: bool = False   # regla de negocio (S100-2): se evalua en DeleteEntityParamUseCase
@@ -90,18 +89,16 @@ class AdminParameterSpec:
 
 ADMIN_PARAMETERS = {}  # table key -> AdminParameterSpec (una entrada por HU)
 
-# TO_100. S0: se mantiene el texto literal de la HU solo para Descripcion repetida. S100-2: bloqueo de eliminacion si esta en
+# TO_100. S0: el texto literal de la HU para Descripcion repetida lo emite el SP (EstamentoRepository.DUP_MESSAGE). S100-2: bloqueo de eliminacion si esta en
 # uso. S100-4: producto Libre Inversion. Tabla general (sin modulo).
 ADMIN_PARAMETERS["estamentos"] = AdminParameterSpec(
     key="estamentos", hu="TO_100", title="Estamentos", max_desc=100,
-    dup_message="el registro que se intenta crear ya se encuentra incluido dentro del parámetro",
     deletable=True, block_delete_if_in_use=True, in_use_message="No se puede eliminar: el estamento está en uso",
     products=("LIBRE_INVERSION",),
 )
 
-# VIV_023. S023-1/S023-2: CRUD en pantalla sin cargue Excel y sin borrado fisico (se inactiva con Estado). S023-4: mensaje S0.
+# VIV_023. S023-1/S023-2: CRUD en pantalla sin cargue Excel y sin borrado fisico (se inactiva con Estado). S023-4: mensaje "El seguro <descripcion> ya existe." (lo emite el SP; HomeLoanInsuranceRepository.DUP_MESSAGE).
 ADMIN_PARAMETERS["seguros_vivienda"] = AdminParameterSpec(
     key="seguros_vivienda", hu="VIV_023", title="Seguros Vivienda", max_desc=60,
-    dup_message="El registro que intenta cargar ya existe para la llave {desc}",
     has_estado=True, deletable=False, products=("VIVIENDA",),
 )
