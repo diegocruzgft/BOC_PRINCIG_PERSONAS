@@ -1,7 +1,8 @@
 -- SANDBOX Ola 4 (SF-216). SQL Server, SIN EJECUTAR (no hay SQL Server en el entorno de construccion). Scripts repetibles.
 -- Requiere db/sql/00_esquemas.sql y 01_tablas_apoyo.sql del piloto (esquemas ADMMPP/ADMMPP_PR y TBL_SEGMENTOS ficticia).
 -- Estandar MPP: datos en ADMMPP; TBL_<PLURAL> (tablas generales, sin modulo); columnas con prefijo de tipo; nombres <= 30.
--- Catalogos FICTICIOS de apoyo para TO_114 (estructura PROPUESTA; los reales son TO_094..TO_101).
+-- Catalogos FICTICIOS de apoyo para TO_114 (estructura PROPUESTA; los reales son TO_094..TO_101). Sin DDL real conocido: no son replica.
+-- Los lee SP_MERGE_TASAS_SEG_ESPECIALES (pasos 6 a 8 del patron: mapeo y no encontrados), junto con ADMMPP.TBL_SEGMENTOS de 01_tablas_apoyo.sql.
 IF OBJECT_ID('ADMMPP.TBL_SEGMENTOS_ESPECIALES', 'U') IS NULL
     CREATE TABLE ADMMPP.TBL_SEGMENTOS_ESPECIALES (
         NUM_ID_SEGMENTO_ESPECIAL INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_SEGMENTOS_ESPECIALES PRIMARY KEY,
