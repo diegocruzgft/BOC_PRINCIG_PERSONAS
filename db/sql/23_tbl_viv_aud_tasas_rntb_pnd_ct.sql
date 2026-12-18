@@ -1,4 +1,5 @@
 -- HU-VIV_020. Auditoria de cargues. ESTRUCTURA PROPUESTA (igual a la del piloto); reemplazar por TBL_CONFIG_AUDITORIA_PARAMETROS real.
+-- La fila la escribe el repositorio (app-side) con el ok/message del SP: el SP real de cargue no audita (no hay SP de rechazo).
 -- Nombre: TBL_VIV_AUDITORIA_<PARAM> da 39 caracteres; se usa AUD y se quitan las vocales del plural de derecha a izquierda
 -- (TASAS_RENTAB_POND_ACT -> TASAS_RNTB_PND_CT) para caber en 30 (estandar MPP).
 IF OBJECT_ID('ADMMPP.TBL_VIV_AUD_TASAS_RNTB_PND_CT', 'U') IS NULL

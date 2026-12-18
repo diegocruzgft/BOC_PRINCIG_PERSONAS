@@ -1,7 +1,9 @@
--- HU-VIV_020. Tablas de apoyo FICTICIAS de Clúster y Rango clúster. Equivalentes reales: CLUSTER (TO_098) y RANGO_CLUSTER (TO_099)
--- ("Clúster" y "Rango Clúster" de las tablas administrables, compartidas con Libre Inversion): son GENERALES, por eso
--- TBL_CLUSTERS y TBL_RANGOS_CLUSTER sin modulo. Estructura PROPUESTA: el DDL real no esta en Kora. Sin ejecutar.
--- Requiere 00_esquemas.sql y 01_tablas_apoyo.sql (TBL_SEGMENTOS, TBL_VIV_LINEAS_CREDITO) del piloto.
+-- HU-VIV_020. CATALOGOS PROPIOS DEL SANDBOX (no hay DDL real en la referencia): Clúster y Rango clúster.
+-- Equivalentes reales: CLUSTER (TO_098) y RANGO_CLUSTER (TO_099) ("Clúster" y "Rango Clúster" de las tablas administrables,
+-- compartidas con Libre Inversion): son GENERALES, por eso TBL_CLUSTERS y TBL_RANGOS_CLUSTER sin modulo. Estructura PROPUESTA:
+-- el DDL y los nombres reales no estan en Kora ni en la referencia del SP real; cuando se conozcan se reemplazan por los reales.
+-- Sus datos reales NO se usan. Sin ejecutar.
+-- Requiere 00_esquemas.sql y 01_tablas_apoyo.sql (TBL_SEGMENTOS, TBL_VIV_LINEAS_CREDITO: tambien catalogos del sandbox).
 IF OBJECT_ID('ADMMPP.TBL_CLUSTERS', 'U') IS NULL
     CREATE TABLE ADMMPP.TBL_CLUSTERS (
         NUM_ID_CLUSTER INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_CLUSTERS PRIMARY KEY,
