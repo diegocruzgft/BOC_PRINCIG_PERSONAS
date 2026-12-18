@@ -9,6 +9,7 @@ from email import policy
 
 import config
 from application.use_cases.get_current_deposits_percentage_av_use_case import GetCurrentDepositsPercentageAvUseCase
+from application.use_cases.get_special_segments_params_use_case import GetSpecialSegmentsCatalogUseCase, GetSpecialSegmentsParamsUseCase
 from application.use_cases.save_current_deposits_percentage_av_use_case import SaveCurrentDepositsPercentageAvUseCase
 from application.use_cases.get_opex_home_loan_audit_use_case import GetOpexHomeLoanAuditUseCase
 from application.use_cases.get_opex_home_loan_params_use_case import GetOpexHomeLoanParamsUseCase
@@ -18,7 +19,9 @@ from domain.exceptions import InvalidRequest
 # Tipo de parametro (?paramType=) -> caso de uso. En el real, el equivalente es el registro de tipos del backend.
 LOAD_USE_CASES = {config.PARAM_TYPE: LoadOpexHomeLoanParamsUseCase}
 GET_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanParamsUseCase,
-                 config.DEPOSITS_PARAM_TYPE: GetCurrentDepositsPercentageAvUseCase}
+                 config.DEPOSITS_PARAM_TYPE: GetCurrentDepositsPercentageAvUseCase,
+                 config.SPECIAL_SEGMENTS_PARAM_TYPE: GetSpecialSegmentsParamsUseCase,
+                 config.SPECIAL_SEGMENTS_CATALOG_TYPE: GetSpecialSegmentsCatalogUseCase}
 SAVE_USE_CASES = {config.DEPOSITS_PARAM_TYPE: SaveCurrentDepositsPercentageAvUseCase}  # valor unico: guardado manual (no hay cargue Excel)
 AUDIT_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanAuditUseCase}
 

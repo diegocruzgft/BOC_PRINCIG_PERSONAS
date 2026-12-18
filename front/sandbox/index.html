@@ -14,7 +14,7 @@
 </head>
 <body>
 <h1>Pricing Personas (sandbox)</h1>
-<p id="nav"><button data-tab="s_opex">OPEX Vivienda (VIV_018, MPP_002)</button><button data-tab="s_dep">% disponibilidad depósitos actuales (TO_113)</button></p>
+<p id="nav"><button data-tab="s_opex">OPEX Vivienda (VIV_018, MPP_002)</button><button data-tab="s_dep">% disponibilidad depósitos actuales (TO_113)</button><button data-tab="s_seg">Segmento especial (TO_115)</button></p>
 <section id="s_opex">
 <p class="aviso"><b>PANTALLA DEL SANDBOX</b> (HTML+JS sin build, datos ficticios). No es el modulo Angular real; el codigo real
 (no compilado) esta en <code>parameter-definitions.opex-vivienda.snippet.ts</code>. Usuario ficticio, sin autenticacion real.</p>
@@ -50,6 +50,15 @@ del sandbox (el real ya existe y no cambia).</p>
 <fieldset><legend>Guardar valor (sandbox)</legend>
  Valor %: <input id="dep_valor" size="8"> Usuario: <input id="dep_usuario" value="usuario.ficticio" size="16"> <button id="dep_guardar">Guardar</button>
  <p id="dep_estado"></p></fieldset>
+</section>
+<section id="s_seg" hidden>
+<h2>Segmento especial (tabla administrable)</h2>
+<p class="ayuda">TO_115: sin la columna Id; orden alfabético ascendente por Descripción; el filtro por Descripción consulta mientras se escribe
+(300 ms, desde 2 caracteres). Solo lectura en el sandbox (el CRUD real no cambia).</p>
+<input id="seg_f" placeholder="Filtrar por Descripción">
+<table><thead><tr><th data-segsort="descripcion">Descripción</th></tr></thead><tbody id="seg_filas"></tbody></table>
+<p>Registros por página: <select id="seg_size"><option>10</option><option>30</option><option>50</option></select> <span id="seg_pag"></span></p>
+<p class="pager" id="seg_pager"></p>
 </section>
 <script src="app.js"></script>
 </body>
