@@ -3,7 +3,7 @@
 Prerrequisito: `python3 backend/local_runner_ola4.py` y abrir `http://127.0.0.1:8078` (una sección por HU; «Reiniciar sandbox» borra todo).
 Excel ficticios en `tests/fixtures/` (regenerar: `python3 tests/fixtures/generate_fixtures_ola4.py`).
 Catálogos ficticios: segmentos especiales `SEG_ESPECIAL_FICTICIO_1/2`, segmentos `SEG_FICTICIO_A/B/C`, destinos `DESTINO_FICTICIO_1/2/3`.
-Pruebas automáticas: `python3 -m unittest discover -s tests -v`.
+Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v`.
 
 ## TO_114 Tasas segmentos especiales
 | # | Caso | Pasos | Resultado esperado |
@@ -41,7 +41,7 @@ cargues cerca de la medianoche UTC). Parámetros: `usury_rate` etc. Rol sandbox 
 | 117-7 | Máximo 12 meses | 01/01/2026 a 31/12/2026 (válido); 01/01/2026 a 01/01/2027 | El segundo muestra «El rango maximo permitido es de 12 meses» (S117-5, por confirmar) |
 | 117-8 | Hora de Colombia | `usury_rate`, 01/03/2026 a 01/03/2026 | 1 fila con fecha `2026-03-01 22:30:00` (cargue de las 03:30 UTC del 02/03) |
 | 117-9 | Rol | Cambiar el campo Rol a `Analista` | Error «Solo el rol Administrador Pricing Personas puede descargar el historico» (403 por HTTP) |
-| 117-10 | Por HTTP | `curl -H "X-Rol: Administrador Pricing Personas" -o h.xlsx "http://127.0.0.1:8078/api/download-history?paramType=pi_max_value&fechaInicio=2026-01-01&fechaFin=2026-12-31"` | Excel descargado (el tipo `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) |
+| 117-10 | Por HTTP | `curl -H "X-Rol: Administrador Pricing Personas" -o h.xlsx "http://127.0.0.1:8078/api/get-audit?paramType=pi_max_value&fechaInicio=2026-01-01&fechaFin=2026-12-31"` | Excel descargado (el tipo `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`) |
 
 ## Pruebas que requieren al banco (no se pueden hacer aquí)
 Ejecutar `db/sql_ola4/*.sql` y `SP_MERGE_SEGMENTOS_ESPECIALES` real en SQL Server; compilar el cambio Angular en el módulo real; catálogos

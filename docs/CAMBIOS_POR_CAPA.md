@@ -41,3 +41,25 @@ ejecución en SQL Server (sintaxis, `OPENJSON`, colación, rendimiento); runtime
 `ParameterDefinition` real; autenticación Azure AD/APIM y roles (gap T2); catálogos reales (TO_094, VIV_002, VIV_012);
 volúmenes y archivos > 20.000 filas; Jenkins/Checkmarx; despliegue; validación del negocio del mensaje S0.
 Limitación de seguridad: el runner y `function_app.py` no autentican (el real depende de APIM); no exponer fuera de pruebas.
+
+## Ola 4 (TO_114, TO_116, TO_117): componentes reutilizados por nombre y cambios a aplicar en los archivos reales
+Detalle por HU en `docs/ola4/OLA4_CAMBIOS_POR_CAPA.md`. Los SP reales existentes **no se modifican** en este repositorio; los cambios que necesitarían están como
+**PROPUESTA pendiente de aprobación del equipo** en ese documento. La validación de duplicados (TO_116) y del rango de fechas (TO_117) está en el **Use Case**, no en el Repository.
+
+| HU | Capa | Archivo real (nombre reutilizado) | Equivalente en el sandbox | Cambio a aplicar en el real |
+| --- | --- | --- | --- | --- |
+| TO_114 | Domain | `domain/entities/parameters_administration/special_segments.py` | `SpecialSegments`, `SpecialSegmentsCatalogs` | Mantener atributos; añadir los catálogos solo si no existe equivalente |
+| TO_114 | Repository | `specialSegments_repository.py` | `SpecialSegmentsRepository` (+ doble en memoria) | `get_all` con orden y filtro por los 5 campos; `get_catalogs`; `replace_all` que llame al SP con borrado total |
+| TO_114 | Use Case | `load_special_segments_use_case.py` | `LoadSpecialSegmentsUseCase`, `GetSpecialSegmentsUseCase` | Validar catálogos (S114-3) y rechazar el cargue completo con error por fila |
+| TO_114 | SQL | `SP_MERGE_SEGMENTOS_ESPECIALES`, `VW_DETALLES_SEGMENTOS_ESPEC` | `SP_MERGE_TASAS_SEG_ESPECIALES`, `VW_TASAS_SEG_ESPECIALES` | **PROPUESTA** (no aplicada): borrado total en una transacción |
+| TO_116 | Domain | `domain/entities/parameters_administration/commercial_plant.py` | `CommercialPlant` | Sin cambio de atributos |
+| TO_116 | Repository | `commercial_plant_repository.py` | `CommercialPlantRepository` (+ doble) | Orden por zona comercial ascendente (si no lo hace ya el SP/vista); **sin** lógica de duplicados |
+| TO_116 | Use Case | `load_commercial_plant_use_case.py` | `LoadCommercialPlantUseCase`, `GetCommercialPlantUseCase` | Validar Código duplicado (sin mayúsculas ni espacios) antes de llamar al SP; rechazo total con las filas |
+| TO_116 | SQL | `SP_INSERT_PLANTA_COMERCIAL`, `SP_GET_PLANTA_COMERCIAL` | `SP_MERGE_PLANTA_COMERCIAL`, `VW_PLANTA_COMERCIAL` | **PROPUESTA** opcional (no aplicada): índice único sobre el Código normalizado |
+| TO_117 | API / Use Case | endpoint y caso de uso `get-audit` existentes | `get_audit` del controlador, `GetAuditUseCase` | Aceptar `fechaInicio`/`fechaFin`, validar rol, rango (obligatorio, fin >= inicio, 12 meses) y devolver Excel; sin capa nueva |
+| TO_117 | Repository | `file_load_control_repository.py` | `FileLoadControlRepository` (+ doble) | `get_audit` con rango de fechas en UTC (el Use Case convierte desde hora de Colombia) |
+| TO_114/116 | Repository | `file_load_control_repository.py` | `FileLoadControlRepository.log_load` / `get_last_load` | En el real el control de cargues y la auditoría ya existen: reutilizarlos |
+| Común | config | `config.py` | `CONFIG_JSON_SPECIAL_SEGMENTS`, `CONFIG_JSON_COMMERCIAL_PLANT`, `VIEWS_BY_PARAM_TYPE` | Sin cambio de columnas; registrar las vistas si no existen |
+| Común | infra | conexión existente | `infrastructure/database.py` | Usar la conexión real y borrar este módulo |
+
+Estándares MPP de nombres SQL aplicados a las tres HU (tablas `TBL_*` en `ADMMPP`; vistas y SP en `ADMMPP_PR`; prefijos de tipo; <= 30): tabla OLD -> NEW por HU en `docs/ola4/OLA4_CAMBIOS_POR_CAPA.md`.

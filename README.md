@@ -30,7 +30,7 @@ Reiniciar: botón «Reiniciar sandbox» (o `curl -X POST http://127.0.0.1:8077/s
 Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUNTO_TECNICO_OPEX_VIVIENDA.md`. Pruebas: `PYTHONPATH=backend python3 -m unittest discover -s tests`.
 
 ## Ola 4 (rama `feature/SF-216-171226-ola4`): mejoras TO_114, TO_116 y TO_117 (HU construidas: las 3)
-Mejoras a parámetros existentes, construidas sobre el sandbox (el código real no está aquí). Código en `backend/mpp_ola4/`, SQL en
+Mejoras a parámetros existentes, construidas sobre el sandbox (el código real no está aquí). Código en las capas MPP de `backend/` (`api/parameters_administration_controller.py`, `application/use_cases/`, `domain/entities/parameters_administration/`, `infrastructure/repositories/`), SQL en
 `db/sql_ola4/` (**no ejecutado**), snippets de front en `front/ola4/` (**no compilados**), pantalla en `front/sandbox_ola4/`.
 ```bash
 python3 backend/local_runner_ola4.py            # http://127.0.0.1:8078
@@ -38,4 +38,4 @@ python3 -m unittest discover -s tests           # piloto + Ola 4
 python3 tests/fixtures/generate_fixtures_ola4.py
 ```
 Docs: `docs/ola4/OLA4_CAMBIOS_POR_CAPA.md` (qué cambiar en cada archivo real, supuestos, preguntas abiertas) y `docs/ola4/OLA4_GUIA_PRUEBAS_MANUALES.md`.
-Banderas de supuestos por confirmar: `backend/mpp_ola4/flags.py`.
+Banderas de supuestos por confirmar: `backend/config.py` (funciones `s114_*`, `s116_*`, `s117_*`).
