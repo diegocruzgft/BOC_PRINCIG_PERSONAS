@@ -122,9 +122,10 @@ def tabla(s):
         if c.kind == "catalog":
             cons.append("        CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s (STR_NOMBRE)"
                         % (constraint("FK", s.param, c.attr.upper()), p, CATALOG_TABLES[c.catalog]))
-    return ("IF OBJECT_ID('%s', 'U') IS NULL\n    CREATE TABLE %s (\n%s\n%s\n    );\n"
-            "-- El plazo no lleva FK: TBL_VIV_PRODUCTO_PLAZOS tiene como llave STR_PRODUCTO + NUM_PLAZO; se valida en el procedimiento.\nGO\n"
-            % (s.table, s.table, "\n".join(cols), ",\n".join(cons)))
+    plazo_note = ("-- El plazo no lleva FK: TBL_VIV_PRODUCTO_PLAZOS tiene como llave STR_PRODUCTO + NUM_PLAZO; se valida en el procedimiento.\n"
+                  if any(c.plazo_de_producto or c.plazo_con for c, _ in s.columns) else "")
+    return ("IF OBJECT_ID('%s', 'U') IS NULL\n    CREATE TABLE %s (\n%s\n%s\n    );\n%sGO\n"
+            % (s.table, s.table, "\n".join(cols), ",\n".join(cons), plazo_note))
 
 
 def vista(s):

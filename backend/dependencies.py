@@ -2,15 +2,18 @@
 SANDBOX_REPOSITORY=memory (por defecto, doble de pruebas) | sql (<Entidad>HomeLoanRepository sobre SQL Server).
 Devuelve un dict paramType -> repositorio, una entrada por parametro de Vivienda registrado."""
 import config
+from infrastructure.repositories.adjustment_compliance_target_profitability_home_loan_repository import AdjustmentComplianceTargetProfitabilityHomeLoanRepository
+from infrastructure.repositories.ftp_rate_home_loan_repository import FtpRateHomeLoanRepository
+from infrastructure.repositories.in_memory_adjustment_compliance_target_profitability_home_loan_repository import InMemoryAdjustmentComplianceTargetProfitabilityHomeLoanRepository
+from infrastructure.repositories.in_memory_ftp_rate_home_loan_repository import InMemoryFtpRateHomeLoanRepository
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
-from infrastructure.repositories.in_memory_ftp_rate_home_loan_repository import InMemoryFtpRateHomeLoanRepository
-from infrastructure.repositories.ftp_rate_home_loan_repository import FtpRateHomeLoanRepository
 
 # (repositorio SQL, doble en memoria) de cada parametro; un parametro nuevo se registra anadiendo una linea.
 REPOSITORIES = (
     (OpexHomeLoanRepository, InMemoryOpexHomeLoanRepository),
     (FtpRateHomeLoanRepository, InMemoryFtpRateHomeLoanRepository),   # VIV_014
+    (AdjustmentComplianceTargetProfitabilityHomeLoanRepository, InMemoryAdjustmentComplianceTargetProfitabilityHomeLoanRepository),   # VIV_022
 )
 
 
