@@ -9,3 +9,19 @@ def build_repository():
         return OpexHomeLoanRepository()
     from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
     return InMemoryOpexHomeLoanRepository()
+
+
+def admin_memory_classes():
+    """Dobles en memoria por tabla administrable (sandbox y pruebas). Una linea por HU."""
+    return {}
+
+
+def admin_sql_classes():
+    """Repositorios SQL Server por tabla administrable. Una linea por HU."""
+    return {}
+
+
+def build_admin_repositories():
+    """Tablas administrables (TO_100, VIV_023). -> {table_key: repositorio}. Mismo criterio SANDBOX_REPOSITORY."""
+    classes = admin_sql_classes() if config.env("SANDBOX_REPOSITORY", "memory") == "sql" else admin_memory_classes()
+    return {key: cls() for key, cls in classes.items()}

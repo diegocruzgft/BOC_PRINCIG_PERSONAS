@@ -42,3 +42,50 @@ def opex_max_decimals():
 
 def max_errors():
     return int(env("MAX_ERRORS_REPORTED", "100"))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# TABLAS ADMINISTRABLES (CRUD en pantalla, sin cargue Excel): TO_100, VIV_023. Una entrada por tabla en ADMIN_PARAMETERS.
+# BANDERAS (un solo lugar): todo lo "por confirmar" o interpretado se enciende/apaga aqui o por variable de entorno
+# (ADMIN_FLAG_<NOMBRE>=1|0). Cada bandera cita su supuesto (S-code del triage SF-216).
+from dataclasses import dataclass  # noqa: E402
+
+
+def _flag(name, default):
+    raw = os.environ.get("ADMIN_FLAG_" + name)
+    return default if raw is None else raw.strip().lower() in ("1", "true", "si", "yes")
+
+
+FLAGS = {
+    # Interpretacion de "sin distinguir mayusculas ni espacios" (S0/S023-4/S100): True (lectura literal, por defecto) =
+    # se ignoran TODOS los espacios (ABC DE == ABCDE); False = solo se recortan los extremos y se colapsan los espacios
+    # internos repetidos. PENDIENTE de confirmar con el negocio.
+    "DUP_IGNORE_ALL_SPACES": _flag("DUP_IGNORE_ALL_SPACES", True),
+    # TO_100 CA "busqueda por Descripcion sensible a la escritura": se interpreta como filtro mientras se escribe,
+    # «contiene» sin distinguir mayusculas (igual que el piloto, D17). True = distinguir mayusculas.
+    "SEARCH_CASE_SENSITIVE": _flag("SEARCH_CASE_SENSITIVE", False),
+    # S100-2: bloquear la eliminacion de un estamento usado en las tablas de aprobacion.
+    "ESTAMENTO_BLOCK_DELETE_IF_IN_USE": _flag("ESTAMENTO_BLOCK_DELETE_IF_IN_USE", True),
+    # S023-3 (POR CONFIRMAR con el negocio): el catalogo que consume VIV_024 (catalog_father) ofrece solo seguros Activos
+    # para crear nuevas categorias; los Tipo Seguro ya creados de un seguro Inactivo se conservan. False = ofrecer todos.
+    "SEGURO_CATALOG_ONLY_ACTIVE": _flag("SEGURO_CATALOG_ONLY_ACTIVE", True),
+}
+
+
+@dataclass(frozen=True)
+class AdminParameterSpec:
+    """Parte de NEGOCIO de una tabla administrable (lo que usa el caso de uso). Lo de acceso a datos (vista, SP, columnas)
+    vive en el repositorio de cada entidad."""
+    key: str                      # serviceType / ?table= (NO_DEFINIDO: nombre real a confirmar contra el codigo del banco)
+    hu: str
+    title: str
+    max_desc: int
+    dup_message: str              # {desc} = descripcion digitada
+    has_estado: bool = False
+    deletable: bool = True
+    block_delete_if_in_use: bool = False   # regla de negocio (S100-2): se evalua en DeleteEntityParamUseCase
+    in_use_message: str = ""
+    products: tuple = ("LIBRE_INVERSION",)
+
+
+ADMIN_PARAMETERS = {}  # table key -> AdminParameterSpec (una entrada por HU)

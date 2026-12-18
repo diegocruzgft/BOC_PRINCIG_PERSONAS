@@ -13,8 +13,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
 from api.opex_home_loan_controller import get_audit, get_params, load_params  # noqa: E402
 from dependencies import build_repository  # noqa: E402
-from mpp_admin import handlers as admin  # noqa: E402  (tablas administrables: TO_100, VIV_023)
-from mpp_admin.registry import build_repositories as build_admin_repositories  # noqa: E402
+from api import admin_params_controller as admin  # noqa: E402  (tablas administrables: TO_100, VIV_023)
+from dependencies import build_admin_repositories  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox")
 
