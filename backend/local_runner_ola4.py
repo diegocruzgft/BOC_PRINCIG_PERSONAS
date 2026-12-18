@@ -1,5 +1,5 @@
-"""Runner local de la Ola 4 (http.server, solo libreria estandar, 127.0.0.1). Expone get-params, load-params y download-history (TO_117) y sirve front/sandbox_ola4. Uso: python3 backend/local_runner_ola4.py (RUNNER_PORT, 8078 por defecto).
-Extra del sandbox: POST /sandbox/reset borra datos y auditoria."""
+"""Runner local de la Ola 4 (http.server, solo libreria estandar, 127.0.0.1). Expone get-params, load-params y get-audit con rango de fechas (TO_117) y sirve front/sandbox_ola4. Uso: python3 backend/local_runner_ola4.py (RUNNER_PORT, 8078 por defecto).
+Extra del sandbox: POST /sandbox/reset borra datos y control de cargues (y restaura el historico ficticio)."""
 import json
 import mimetypes
 import os
@@ -8,14 +8,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from mpp_ola4 import config  # noqa: E402
-from mpp_ola4.handlers import download_history, get_params, load_params  # noqa: E402
-from mpp_ola4.registry import build_repository  # noqa: E402
+import config  # noqa: E402
+from api.parameters_administration_controller import get_audit, get_params, load_params  # noqa: E402
+from dependencies import build_parameters_administration_repositories  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox_ola4")
 
 
-def make_handler(repo):
+def make_handler(repos):
     class Handler(BaseHTTPRequestHandler):
         def _send(self, status, body, ctype="application/json", extra=None):
             data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -31,9 +31,9 @@ def make_handler(repo):
             u = urlparse(self.path)
             q = dict(parse_qsl(u.query))
             if u.path == "/api/get-params":
-                return self._send(*get_params(repo, q))
-            if u.path == "/api/download-history":
-                status, out = download_history(repo, q, {k.lower(): v for k, v in self.headers.items()})
+                return self._send(*get_params(repos, q))
+            if u.path == "/api/get-audit":
+                status, out = get_audit(repos, q, {k.lower(): v for k, v in self.headers.items()})
                 if status == 200 and "content" in out:
                     return self._send(200, out["content"], out["content_type"],
                                       {"Content-Disposition": 'attachment; filename="%s"' % out["filename"]})
@@ -50,9 +50,11 @@ def make_handler(repo):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             if u.path == "/api/load-params":
                 headers = {k.lower(): v for k, v in self.headers.items()}
-                return self._send(*load_params(repo, dict(parse_qsl(u.query)), headers, body))
-            if u.path == "/sandbox/reset" and hasattr(repo, "reset"):
-                repo.reset()
+                return self._send(*load_params(repos, dict(parse_qsl(u.query)), headers, body))
+            if u.path == "/sandbox/reset":
+                for repo in repos.values():
+                    if hasattr(repo, "reset"):
+                        repo.reset()
                 return self._send(200, {"ok": True})
             self._send(404, {"error": "no encontrado"})
 
@@ -63,9 +65,9 @@ def make_handler(repo):
     return Handler
 
 
-def serve(repo=None, port=None):
+def serve(repos=None, port=None):
     port = int(config.env("RUNNER_PORT", "8078")) if port is None else port
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repo or build_repository()))
+    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repos or build_parameters_administration_repositories()))
 
 
 if __name__ == "__main__":

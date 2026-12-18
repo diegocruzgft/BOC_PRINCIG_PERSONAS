@@ -60,7 +60,7 @@ function historySection() {
   const msg = el("p");
   async function descargar() {
     const p = new URLSearchParams({ paramType: sel.value, fechaInicio: ini.value, fechaFin: fin.value });
-    const r = await fetch("/api/download-history?" + p, { headers: { "X-Rol": rol.value } });
+    const r = await fetch("/api/get-audit?" + p, { headers: { "X-Rol": rol.value } });
     if ((r.headers.get("Content-Type") || "").includes("spreadsheetml")) {
       const a = el("a", { href: URL.createObjectURL(await r.blob()), download: (r.headers.get("Content-Disposition") || "").split('filename="')[1]?.replace('"', "") || "historico.xlsx" });
       document.body.append(a); a.click(); a.remove();

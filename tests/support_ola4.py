@@ -6,8 +6,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from mpp_ola4.adapters.in_memory import InMemoryOla4Repository  # noqa: E402
-from mpp_ola4.registry import LOAD_USE_CASES  # noqa: E402
+import config  # noqa: E402
+from api.parameters_administration_controller import GET_USE_CASES, LOAD_USE_CASES  # noqa: E402
+from infrastructure.repositories.in_memory_commercial_plant_repository import InMemoryCommercialPlantRepository  # noqa: E402
+from infrastructure.repositories.in_memory_file_load_control_repository import InMemoryFileLoadControlRepository  # noqa: E402
+from infrastructure.repositories.in_memory_special_segments_repository import InMemorySpecialSegmentsRepository  # noqa: E402
 from xlsx_writer import build_xlsx  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "tests", "fixtures")
@@ -28,16 +31,30 @@ def fixture(name):
         return fh.read()
 
 
-def load(repo, param_type, data, user="ana.ficticia", name="t.xlsx"):
-    return LOAD_USE_CASES[param_type](repo).execute(data, name, user)
+def make_repos(seed_history=False):
+    """Los tres repositorios en memoria que arma dependencies.py: {special_segments, commercial_plant, file_load_control}."""
+    return {config.SPECIAL_SEGMENTS: InMemorySpecialSegmentsRepository(), config.COMMERCIAL_PLANT: InMemoryCommercialPlantRepository(),
+            "file_load_control": InMemoryFileLoadControlRepository(seed_history=seed_history)}
+
+
+def load(repos, param_type, data, user="ana.ficticia", name="t.xlsx"):
+    return LOAD_USE_CASES[param_type](repos[param_type], repos["file_load_control"]).execute(data, name, user)
+
+
+def get_params(repos, param_type, **query):
+    return GET_USE_CASES[param_type](repos[param_type], repos["file_load_control"]).execute(query)
 
 
 def codes(result):
     return [e["codigo"] for e in result.errors]
 
 
-def snapshot(repo, param_type):
-    return repo.query(param_type, {}, 1, 10000)[0]
+def snapshot(repos, param_type):
+    """Contenido completo de la tabla del parametro, en el orden de la grilla, como lista de dict."""
+    import dataclasses
+    repo = repos[param_type]
+    rows = repo.get_all({}, 1, 10000)[0] if param_type == config.SPECIAL_SEGMENTS else repo.get_all(1, 10000)[0]
+    return [dataclasses.asdict(r) for r in rows]
 
 PC_COLS = ["CÓDIGO DEL COMERCIAL", "USUARIO COMERCIAL ORIGINADOR", "ZONA COMERCIAL"]
 
@@ -47,5 +64,5 @@ def pc_row(codigo="COM001", usuario="usuario.ficticio1", zona="ZONA_NORTE"):
 
 
 def read_xlsx(data):
-    from mpp_opex.xlsx_reader import read_rows
+    from utils.xlsx_reader import read_rows
     return read_rows(data)
