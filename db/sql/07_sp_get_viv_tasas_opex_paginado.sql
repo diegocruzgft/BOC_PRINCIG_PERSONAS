@@ -1,6 +1,8 @@
 -- MPP_002 (S002-3): consulta paginada, ordenada y filtrada EN SQL con OFFSET/FETCH; el total va junto con la pagina.
 -- Patron para cualquier SP_GET_* / vista de grilla (en el real: cada vista o SP de consulta recibe los mismos parametros).
--- por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP (script no disponible). ESCRITO, NO EJECUTADO (sin SQL Server).
+-- NO es un SP de cargue: es una consulta de grilla (SP_GET_*), por lo que queda fuera del patron de 14 pasos de SP_MERGE_VIV_FACTOR_AJUSTE_FTP
+-- (@items_json/@truncate, #src, salida ok/message). El script de un SP_GET_* real del banco NO esta disponible: se conserva el contrato
+-- propio de MPP_002 (parametros de paginacion invalidos = THROW 50001) y se declara como propuesta. ESCRITO, NO EJECUTADO (sin SQL Server).
 -- La vista NO limita filas (sin TOP): la paginacion va en la consulta parametrizada. Sin SQL dinamico: el orden sale de una lista
 -- blanca de CASE, sin inyeccion. Los nombres de @SORT son los nombres logicos del contrato de la API (segmento, linea, ...).
 -- Resultado 1: total de registros con el filtro aplicado. Resultado 2: la pagina pedida.

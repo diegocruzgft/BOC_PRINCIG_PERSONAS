@@ -1,7 +1,7 @@
 -- TO_115: tabla administrable Segmento especial. En el banco YA existen SP_CRUD_SEGMENTOS_ESPECIALES y VW_ITEMS_SEGMENTOS_ESPECIALES,
 -- pero su DDL NO esta en Kora (columnas, tipos, llaves). Estructura de SANDBOX PROPUESTA, datos FICTICIOS. ESCRITO, NO EJECUTADO.
--- por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP (script no disponible): no hay SP nuevo; el alta/edicion/baja sigue en el
--- SP_CRUD_SEGMENTOS_ESPECIALES real, que no se modifica.
+-- TO_115 no crea SP nuevo (no es un cargue: el patron de 14 pasos no aplica): el alta/edicion/baja sigue en el
+-- SP_CRUD_SEGMENTOS_ESPECIALES real, que no se modifica (su script y su mensaje de duplicado no estan disponibles).
 IF OBJECT_ID('ADMMPP.TBL_SEGMENTOS_ESPECIALES', 'U') IS NULL
     CREATE TABLE ADMMPP.TBL_SEGMENTOS_ESPECIALES (
         NUM_ID_SEGMENTO_ESPECIAL INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_SEGMENTOS_ESPECIALES PRIMARY KEY,

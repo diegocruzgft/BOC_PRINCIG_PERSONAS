@@ -2,8 +2,8 @@
 -- En el banco ya existen TBL_PORCENTAJE_DEPOSITOS_ACT y SP_GET_PORC_DEPOSITOS_ACT, pero su DDL NO esta en Kora: no se sabe si la
 -- tabla guarda historial ni los nombres de sus columnas. Aqui se crea una tabla y una vista de SANDBOX con nombres propios; en el
 -- real basta con crear la vista sobre TBL_PORCENTAJE_DEPOSITOS_ACT (ver docs/CAMBIOS_POR_CAPA.md). ESCRITO, NO EJECUTADO.
--- por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP (script no disponible): el guardado del sandbox es un INSERT parametrizado del
--- repositorio; no hay SP nuevo y no se modifica ningun SP real.
+-- TO_113 no crea SP de cargue (el patron de 14 pasos no aplica): solo vista; el guardado del sandbox es un INSERT parametrizado del
+-- repositorio y en el banco lo hace el saveParam existente. No se modifica ningun SP real.
 IF OBJECT_ID('ADMMPP.TBL_PORC_DEPOSITOS_ACT_SANDBOX', 'U') IS NULL
     CREATE TABLE ADMMPP.TBL_PORC_DEPOSITOS_ACT_SANDBOX (
         NUM_ID_CARGUE      INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_PORC_DEP_ACT_SBX PRIMARY KEY,
