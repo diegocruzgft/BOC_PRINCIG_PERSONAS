@@ -6,7 +6,7 @@ from decimal import Decimal
 
 import config
 from application.use_cases.get_current_deposits_percentage_av_use_case import last_load_view
-from application.use_cases.load_opex_home_loan_params_use_case import parse_opex
+from application.use_cases.get_viv_opex_params_use_case import parse_opex
 from domain.entities.currentDepositsPercentageAv import CurrentDepositsPercentageAv
 from domain.exceptions import InvalidRequest, RepositoryError
 from infrastructure.repositories.generic_single_table_repository import GenericSingleTableRepository

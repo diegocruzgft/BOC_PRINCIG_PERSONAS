@@ -1,6 +1,7 @@
-"""Controlador (capa API) de los endpoints (get-params, load-params, get-audit, save-param), independiente del servidor (blueprint de Azure Functions o runner local).
+"""Controlador (capa API) de los endpoints (get-params, load-params, save-param), independiente del servidor (blueprint de Azure Functions o runner local).
 Solo traduce HTTP <-> caso de uso: no tiene reglas de negocio ni SQL. Cada funcion devuelve (status_http, dict_json).
-Solo lectura salvo load_params y save_param (TO_113); no hay endpoints de editar ni borrar. El repositorio se inyecta desde dependencies.py."""
+Solo lectura salvo load_params y save_param (TO_113); no hay endpoints de editar ni borrar ni de auditoria de OPEX (la HU VIV_018 no la exige).
+load-params de OPEX llama a LoadVivOpexUseCase (plantilla de cargue): todo error es un AppError que aqui se traduce a HTTP. El repositorio se inyecta desde dependencies.py."""
 import base64
 import binascii
 import json
@@ -11,19 +12,22 @@ import config
 from application.use_cases.get_current_deposits_percentage_av_use_case import GetCurrentDepositsPercentageAvUseCase
 from application.use_cases.get_special_segments_params_use_case import GetSpecialSegmentsCatalogUseCase, GetSpecialSegmentsParamsUseCase
 from application.use_cases.save_current_deposits_percentage_av_use_case import SaveCurrentDepositsPercentageAvUseCase
-from application.use_cases.get_opex_home_loan_audit_use_case import GetOpexHomeLoanAuditUseCase
-from application.use_cases.get_opex_home_loan_params_use_case import GetOpexHomeLoanParamsUseCase
-from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase
+from application.use_cases.get_viv_opex_params_use_case import GetVivOpexParamsUseCase, iso
+from application.use_cases.load_viv_opex_use_case import LoadVivOpexUseCase
 from domain.exceptions import InvalidRequest
+from utils.errors import AppError
+from utils.time import get_current_date
 
 # Tipo de parametro (?paramType=) -> caso de uso. En el real, el equivalente es el registro de tipos del backend.
-LOAD_USE_CASES = {config.PARAM_TYPE: LoadOpexHomeLoanParamsUseCase}
-GET_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanParamsUseCase,
+LOAD_USE_CASES = {config.PARAM_TYPE: LoadVivOpexUseCase}   # registro de tipos (param_types_registry en el real)
+GET_USE_CASES = {config.PARAM_TYPE: GetVivOpexParamsUseCase,
                  config.DEPOSITS_PARAM_TYPE: GetCurrentDepositsPercentageAvUseCase,
                  config.SPECIAL_SEGMENTS_PARAM_TYPE: GetSpecialSegmentsParamsUseCase,
                  config.SPECIAL_SEGMENTS_CATALOG_TYPE: GetSpecialSegmentsCatalogUseCase}
 SAVE_USE_CASES = {config.DEPOSITS_PARAM_TYPE: SaveCurrentDepositsPercentageAvUseCase}  # valor unico: guardado manual (no hay cargue Excel)
-AUDIT_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanAuditUseCase}
+CASE_NAMES = {config.PARAM_TYPE: "Opex Vivienda"}   # case_name que recibe el caso de uso de cargue
+SERVER_ERROR_CODES = ("CONFIG_ERROR", "DB_WRITE_ERROR", "UNEXPECTED_ERROR", "INTERNAL_ERROR")
+DUP_PREFIX = "El registro que intenta cargar ya existe para la llave "   # S0 v2: el texto completo lo arma el SP
 
 
 def _param_type(query, registry=None):
@@ -48,14 +52,6 @@ def get_params(repo, query):
     try:
         pt = _param_type(query, GET_USE_CASES)
         return 200, GET_USE_CASES[pt](_repo_for(repo, pt)).execute(query)
-    except InvalidRequest as exc:
-        return 400, {"error": str(exc)}
-
-
-def get_audit(repo, query):
-    try:
-        pt = _param_type(query, AUDIT_USE_CASES)
-        return 200, AUDIT_USE_CASES[pt](_repo_for(repo, pt)).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
@@ -106,5 +102,24 @@ def load_params(repo, query, headers, body):
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
     user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
-    result = LOAD_USE_CASES[pt](repo).execute(data, name, user)
-    return (200 if result.ok else 422), result.to_dict()
+    processed_at = get_current_date()
+    try:
+        loaded = LOAD_USE_CASES[pt](repo).execute(data, user, CASE_NAMES[pt])
+    except AppError as exc:
+        if exc.code == "BAD_REQUEST":
+            return 400, {"error": exc.message, "codigo": exc.code}
+        if exc.code in SERVER_ERROR_CODES:  # la base no se modifico
+            return 500, {"error": exc.message, "codigo": exc.code}
+        return 422, load_error_result(exc)  # archivo rechazado: lectura, estructura, fila o mensaje del SP
+    return 200, {"ok": True, "registros_cargados": loaded, "errores": [], "fecha_hora": iso(processed_at)}
+
+
+def load_error_result(exc):
+    """AppError del caso de uso de cargue -> respuesta de rechazo con el contrato de la API (errores[{codigo, mensaje, fila, columna}])."""
+    details = exc.details or {}
+    if details.get("source") == "stored_procedure":
+        code = "LLAVE_DUPLICADA" if (exc.message or "").startswith(DUP_PREFIX) else "VALIDACION_SP"
+    else:
+        code = {"PARSE_ERROR": "ESTRUCTURA_INVALIDA"}.get(exc.code, exc.code)
+    error = {"codigo": code, "mensaje": exc.message, "fila": details.get("fila_excel"), "columna": details.get("field") or details.get("column")}
+    return {"ok": False, "registros_cargados": 0, "errores": [error], "fecha_hora": None}

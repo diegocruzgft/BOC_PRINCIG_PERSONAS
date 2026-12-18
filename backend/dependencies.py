@@ -8,10 +8,10 @@ from domain.entities.parameters_administration.special_segment import SpecialSeg
 
 def build_repository():
     if config.env("SANDBOX_REPOSITORY", "memory") == "sql":
-        from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
-        return OpexHomeLoanRepository()
-    from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
-    return InMemoryOpexHomeLoanRepository()
+        from infrastructure.repositories.viv_opex_grid_repository import VivOpexGridRepository
+        return VivOpexGridRepository()
+    from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository
+    return InMemoryVivOpexRepository()
 
 
 def build_repositories(opex_repository=None):

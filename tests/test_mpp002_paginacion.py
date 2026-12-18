@@ -9,10 +9,10 @@ from unittest import mock
 
 import support as s
 import config
-from api import opex_home_loan_controller as handlers
+from api import viv_opex_controller as handlers
 from domain.entities.page_request import PageRequest
-from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
-from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
+from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository
+from infrastructure.repositories.viv_opex_grid_repository import VivOpexGridRepository
 from infrastructure.repositories.parameters_repository import ParametersRepository
 import local_runner
 
@@ -20,7 +20,7 @@ import local_runner
 class PaginacionTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.repo = InMemoryOpexHomeLoanRepository()
+        cls.repo = InMemoryVivOpexRepository()
         assert s.load(cls.repo, s.fixture("opex_vivienda_valido.xlsx")).ok
 
     def get(self, **q):
@@ -88,13 +88,6 @@ class PaginacionTest(unittest.TestCase):
         r = self.get(page=99)[1]
         self.assertEqual((r["items"], r["total"]), ([], 36))
 
-    def test_auditoria_acepta_size(self):
-        repo = InMemoryOpexHomeLoanRepository()
-        for _ in range(12):
-            s.load(repo, s.xlsx([s.row()]))
-        st, a = handlers.get_audit(repo, {"paramType": "opex_vivienda", "size": "30"})
-        self.assertEqual((st, len(a["items"]), a["total"], a["page_size"]), (200, 12, 12, 30))
-
 
 class GrillaAnidadaTest(unittest.TestCase):
     """S002-4: la grilla anidada usa exactamente la misma logica (ParametersRepository.page_in_memory / get_page). Datos ficticios."""
@@ -148,7 +141,7 @@ class SqlGeneradoTest(unittest.TestCase):
             def cursor(self):
                 return Cur()
 
-        repo = OpexHomeLoanRepository(connect=lambda: Cn())
+        repo = VivOpexGridRepository(connect=lambda: Cn())
         req = PageRequest(3, 30, "rango_monto_inferior", "desc")
         repo.get_all({"segmento": "ab%", "linea": None}, req)
         count_sql, count_params = calls[0]
@@ -165,7 +158,7 @@ class SqlGeneradoTest(unittest.TestCase):
 
 class HttpPaginacionTest(unittest.TestCase):
     def test_size_sort_dir_por_http(self):
-        repo = InMemoryOpexHomeLoanRepository()
+        repo = InMemoryVivOpexRepository()
         s.load(repo, s.fixture("opex_vivienda_valido.xlsx"))
         srv = local_runner.serve(repo, port=0)
         threading.Thread(target=srv.serve_forever, daemon=True).start()

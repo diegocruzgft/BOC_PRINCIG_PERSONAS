@@ -2,14 +2,14 @@ import unittest
 
 import support as s
 from domain.entities.page_request import PageRequest
-from api import opex_home_loan_controller as handlers
-from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
+from api import viv_opex_controller as handlers
+from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository
 
 
 class QueryEndpointsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.repo = InMemoryOpexHomeLoanRepository()
+        cls.repo = InMemoryVivOpexRepository()
         r = s.load(cls.repo, s.fixture("opex_vivienda_valido.xlsx"), user="ana.ficticia")
         assert r.ok, r.errors
 
@@ -31,7 +31,7 @@ class QueryEndpointsTest(unittest.TestCase):
         self.assertEqual(keys[-1], ("SEG_FICTICIO_C", "LINEA_FICTICIA_2", 180, 50000000))
 
     def test_orden_numerico_no_alfabetico(self):
-        repo = InMemoryOpexHomeLoanRepository(plazos={"VIVIENDA": [60, 120]})
+        repo = InMemoryVivOpexRepository(plazos={"VIVIENDA": [60, 120]})
         s.load(repo, s.xlsx([s.row(plazo=120, monto=9), s.row(plazo=60, monto=100), s.row(plazo=60, monto=20)]))
         got = [(i.rango_plazo_inferior, i.rango_monto_inferior) for i in repo.get_all({}, PageRequest(1, 10, "segmento", "asc"))[0]]
         self.assertEqual(got, [(60, 20), (60, 100), (120, 9)])
@@ -58,14 +58,14 @@ class QueryEndpointsTest(unittest.TestCase):
         self.assertIsInstance(self.get()[1]["items"][0]["opex_ea"], str)
         self.assertEqual(handlers.get_params(self.repo, {"paramType": "opex"})[0], 400)
 
-    def test_auditoria_paginada_mas_reciente_primero(self):
-        repo = InMemoryOpexHomeLoanRepository()
+    def test_sin_endpoint_de_auditoria_y_ultimo_cargue_sale_de_la_tabla(self):
+        # la HU no exige auditar el cargue: no hay get-audit; CA1 (ultimo cargue) se lee de la tabla
+        self.assertFalse(hasattr(handlers, "get_audit"))
+        repo = InMemoryVivOpexRepository()
+        self.assertIsNone(handlers.get_params(repo, {"paramType": "opex_vivienda"})[1]["ultimo_cargue"])
         s.load(repo, s.xlsx([s.row()]), user="u1")
-        s.load(repo, s.xlsx([s.row(), s.row()]), user="u2")
-        st, a = handlers.get_audit(repo, {"paramType": "opex_vivienda"})
-        self.assertEqual(st, 200)
-        self.assertEqual([x["usuario"] for x in a["items"]], ["u2", "u1"])
-        self.assertEqual(a["items"][0]["resultado"], "RECHAZADO")
+        s.load(repo, s.xlsx([s.row(), s.row()]), user="u2")   # rechazado: no cambia el ultimo cargue
+        self.assertEqual(handlers.get_params(repo, {"paramType": "opex_vivienda"})[1]["ultimo_cargue"]["usuario"], "u1")
 
 
 if __name__ == "__main__":

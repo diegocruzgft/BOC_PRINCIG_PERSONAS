@@ -7,7 +7,7 @@ import urllib.request
 import support  # noqa: F401  (rutas del backend)
 import config
 import dependencies
-from api import opex_home_loan_controller as handlers
+from api import viv_opex_controller as handlers
 from domain.entities.page_request import PageRequest
 from domain.entities.parameters_administration.special_segment import SpecialSegment
 from infrastructure.repositories.generic_crud_parameters_repository import GenericCrudParametersRepository

@@ -11,11 +11,11 @@ from unittest import mock
 import support as s
 import config
 import dependencies
-from api import opex_home_loan_controller as handlers
+from api import viv_opex_controller as handlers
 from domain.entities.currentDepositsPercentageAv import CurrentDepositsPercentageAv
 from infrastructure.repositories.generic_single_table_repository import GenericSingleTableRepository
 from infrastructure.repositories.in_memory_generic_single_table_repository import InMemoryGenericSingleTableRepository
-from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
+from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository
 import local_runner
 
 PT = config.DEPOSITS_PARAM_TYPE
@@ -76,7 +76,7 @@ class DepositosTest(unittest.TestCase):
         self.assertNotIn("items", r)
 
     def test_opex_vivienda_del_piloto_no_cambia(self):
-        repos = {"opex_vivienda": InMemoryOpexHomeLoanRepository(), PT: self.repo}
+        repos = {"opex_vivienda": InMemoryVivOpexRepository(), PT: self.repo}
         s.load(repos["opex_vivienda"], s.xlsx([s.row()]))
         st, r = handlers.get_params(repos, {"paramType": "opex_vivienda"})
         self.assertEqual((st, r["total"]), (200, 1))

@@ -1,5 +1,5 @@
-"""ParametersRepository: base comun de los repositorios genericos de parametros (generic_bulk_repository.py,
-generic_single_table_repository.py, generic_crud_parameters_repository.py y OpexHomeLoanRepository, que los extienden).
+"""ParametersRepository: base comun de los repositorios genericos de parametros (generic_single_table_repository.py,
+generic_crud_parameters_repository.py y viv_opex_grid_repository.py, que los extienden).
 MPP_002: aqui vive la paginacion del lado del servidor para TODAS las grillas: filtro, orden y pagina se resuelven en una consulta
 parametrizada (COUNT + OFFSET/FETCH); las vistas no limitan filas. SOLO accede a datos: no valida negocio ni conoce HTTP.
 Mapeo EXPLICITO columna fisica -> atributo del dominio (columns). ESCRITO Y NO EJECUTADO: no hay SQL Server ni pyodbc.

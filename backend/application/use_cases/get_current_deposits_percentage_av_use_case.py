@@ -1,7 +1,7 @@
 """TO_113 % disponibilidad de depositos actuales: vista del ultimo cargue (fecha, usuario y ultimo valor guardado), sin criterios de
 orden ni paginacion (valor unico). Solo lectura. Sin SQL: el repositorio entrega la entidad."""
 import config
-from application.use_cases.load_opex_home_loan_params_use_case import format_opex, iso
+from application.use_cases.get_viv_opex_params_use_case import format_opex, iso
 from infrastructure.repositories.generic_single_table_repository import GenericSingleTableRepository
 
 

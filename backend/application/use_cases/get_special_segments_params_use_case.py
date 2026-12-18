@@ -4,7 +4,7 @@ existente) y el GenericCrudParametersRepository configurado: solo configuracion,
 import dataclasses
 
 import config
-from application.use_cases.get_opex_home_loan_params_use_case import check_text_filter, paged, parse_page_request
+from application.use_cases.get_viv_opex_params_use_case import check_text_filter, paged, parse_page_request
 from infrastructure.repositories.generic_crud_parameters_repository import GenericCrudParametersRepository
 
 SORTABLE = ("descripcion", "id")  # criterio 2: por defecto Descripcion ASC; el Id sigue pudiendo ordenar el backend aunque no se vea
