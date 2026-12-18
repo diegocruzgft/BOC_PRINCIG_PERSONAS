@@ -2,7 +2,9 @@
 Implementa los mismos metodos que home_loan_param_repository.py (no es una capa nueva: es la misma clase de repositorio con
 almacenamiento en memoria); cada parametro lo concreta en su InMemory<Entidad>HomeLoanRepository, que solo une esta clase con
 el <Entidad>HomeLoanRepository de su parametro. Datos de apoyo FICTICIOS (iguales a los de db/sql/*_tablas_apoyo*.sql).
-El reemplazo es atomico: se arma la lista nueva y se intercambia de una vez."""
+El reemplazo es atomico: se arma la lista nueva y se intercambia de una vez.
+merge() reproduce el SP de cargue (in_memory_sp_merge.py, dirigido por SP_SPEC) con su mismo contrato ok/message; el doble escribe la
+auditoria como lo hace el repositorio SQL. replace_all() es el flujo anterior (VIV_018)."""
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -10,6 +12,8 @@ from datetime import datetime, timezone
 from domain.entities.parameters_home_loan.home_loan_catalogs import HomeLoanCatalogs
 from domain.entities.parameters_home_loan.home_loan_param_audit import HomeLoanParamAudit
 from domain.exceptions import RecordNotFound, RepositoryError
+from domain.entities.parameters_home_loan.sp_load_result import SpLoadResult  # noqa: F401
+from infrastructure.repositories import in_memory_sp_merge
 from infrastructure.repositories.home_loan_param_repository import HomeLoanParamRepository
 
 # Catalogos FICTICIOS del sandbox (los reales no se usan). Mismos valores que db/sql/01_tablas_apoyo.sql y 10_tablas_apoyo_ola2.sql
@@ -64,6 +68,31 @@ class InMemoryHomeLoanParamRepository(HomeLoanParamRepository):
                                        registros_nuevos=len(new), registros_anteriores=replaced)
             self._audit.append(audit)
             return audit
+
+    def merge(self, items_json, truncate, user, file_name, processed_at):
+        """Doble del SP de cargue + auditoria del repositorio. Atomico: la tabla solo cambia si el SP devuelve ok."""
+        spec = self.SP_SPEC
+        with self._lock:
+            if self.fail_on_replace:
+                raise RepositoryError("fallo simulado")  # antes de tocar _data: todo o nada
+            before = len(self._data)
+            table = [self._record(r) for r in self._data]
+            catalogs = dict(self.catalogs, segmentos=self.segmentos, lineas=self.lineas)
+            result, new = in_memory_sp_merge.run(spec, items_json, truncate, catalogs=catalogs, plazos=self.plazos, table=table, now=processed_at)
+            result.registros_anteriores, result.fecha_hora = before, processed_at
+            if not result.ok:
+                self._audit.append(HomeLoanParamAudit(fecha_hora=processed_at, usuario=user, resultado="RECHAZADO", nombre_archivo=file_name,
+                                                      detalle=(result.message or "")[:2000]))
+                return result
+            self._data = [self.ENTITY(**{f.attr: rec[f.attr] for f in spec.fields}, fecha_cargue=rec["fecha"], usuario_cargue=rec["usuario"]) for rec in new]
+            self._audit.append(HomeLoanParamAudit(fecha_hora=processed_at, usuario=user, resultado="EXITOSO", nombre_archivo=file_name,
+                                                  registros_nuevos=result.insertados, registros_anteriores=before))
+            return result
+
+    def _record(self, entity):
+        rec = {f.attr: getattr(entity, f.attr) for f in self.SP_SPEC.fields}
+        rec.update(usuario=entity.usuario_cargue, fecha=entity.fecha_cargue)
+        return rec
 
     def log_rejection(self, user, file_name, detail):
         with self._lock:

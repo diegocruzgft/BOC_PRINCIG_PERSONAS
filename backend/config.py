@@ -7,15 +7,17 @@ import os
 PARAM_TYPE = "opex_vivienda"  # tipo del piloto VIV_018 (compatibilidad)
 PAGE_SIZE = 10  # HU CA3 (fijo)
 
-# Vista de la grilla por tipo de parametro (patron VIEWS_BY_PARAM_TYPE del backend real). Vistas y SP en ADMMPP_PR.
+# Vista de la grilla por tipo de parametro (patron VIEWS_BY_PARAM_TYPE del backend real). Vistas y SP nuevos en ADMMPP_PR.
+# VIV_014, VIV_015 y VIV_016 YA EXISTEN en la BD real: sus vistas estan en ADMMPP (VW_VIV_FACTOR_AJUSTE_FTP segun la referencia;
+# el esquema de las de VIV_015/016 se asume igual: confirmar).
 VIEWS_BY_PARAM_TYPE = {
     "opex_vivienda": "ADMMPP_PR.VW_VIV_TASAS_OPEX",                        # VIV_018
     "cumplimiento_ro_vivienda": "ADMMPP_PR.VW_VIV_AJU_CUMPLMNT_RO",        # VIV_022
-    "cor_pi_vivienda": "ADMMPP_PR.VW_VIV_COR_PI",                          # VIV_016
-    "cor_score_vivienda": "ADMMPP_PR.VW_VIV_COR_SCORE",                    # VIV_015
+    "cor_pi_vivienda": "ADMMPP.VW_VIV_COSTO_RIESGO_PI",                    # VIV_016 (real)
+    "cor_score_vivienda": "ADMMPP.VW_VIV_COSTO_RIESGO",                       # VIV_015 (real)
     "otros_ing_egr_vivienda": "ADMMPP_PR.VW_VIV_OTROS_ING_EGR",            # VIV_019
     "ro_vivienda": "ADMMPP_PR.VW_VIV_RENTAB_OBJ",                          # VIV_021
-    "factor_ajuste_ftp_vivienda": "ADMMPP_PR.VW_VIV_FACTOR_AJUSTE_FTP",    # VIV_014
+    "factor_ajuste_ftp_vivienda": "ADMMPP.VW_VIV_FACTOR_AJUSTE_FTP",       # VIV_014 (real)
 }
 
 
