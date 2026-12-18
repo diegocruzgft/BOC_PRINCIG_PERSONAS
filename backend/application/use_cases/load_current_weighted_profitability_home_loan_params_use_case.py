@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
 import config
-from application.use_cases.load_opex_home_loan_params_use_case import LoadResult, err, is_blank, iso, norm
+from application.use_cases.home_loan_param_helpers import LoadResult, err, is_blank, iso, norm
 from domain.exceptions import RepositoryError
 from infrastructure.repositories.current_weighted_profitability_home_loan_repository import CurrentWeightedProfitabilityHomeLoanRepository
 from utils.xlsx_reader import XlsxError, read_rows

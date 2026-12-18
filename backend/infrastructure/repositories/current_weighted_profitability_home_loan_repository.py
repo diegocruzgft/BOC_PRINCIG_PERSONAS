@@ -1,7 +1,7 @@
 """CurrentWeightedProfitabilityHomeLoanRepository: acceso a datos SQL Server (pyodbc) del parametro RP Actual Vivienda.
 SOLO accede a datos: NO valida negocio (los pasos 1 a 11 del SP los hace el SP; escala, ponderacion y Piso<=Techo, por
 confirmar, son del caso de uso) y no conoce HTTP ni casos de uso. Devuelve entidades de dominio. ESCRITO Y NO EJECUTADO: no hay SQL Server ni pyodbc en el entorno.
-Reutiliza por nombre la conexion y _like de opex_home_loan_repository.py (misma conexion por variables de entorno).
+Reutiliza por nombre la conexion (sql_server_db) y _like (viv_opex_grid_repository.py) (misma conexion por variables de entorno).
 Metodos: get_all, get_last_load, get_audit, merge (llama SP_MERGE_VIV_TASAS_RNTB_PND_CT con @items_json y @truncate, interpreta
 ok/message y escribe la auditoria app-side), log_rejection (auditoria de un rechazo previo al SP, p. ej. estructura del Excel).
 El doble de pruebas en memoria (in_memory_current_weighted_profitability_home_loan_repository.py) implementa esta interfaz."""
@@ -14,7 +14,8 @@ from domain.entities.parameters_home_loan.current_weighted_profitability_home_lo
 from domain.entities.parameters_home_loan.current_weighted_profitability_home_loan_audit import CurrentWeightedProfitabilityHomeLoanAudit
 from domain.entities.parameters_home_loan.sp_load_result import SpLoadResult
 from domain.exceptions import RepositoryError
-from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository, _like
+from infrastructure.repositories.sql_server_db import _default_connect
+from infrastructure.repositories.viv_opex_grid_repository import _like
 
 log = logging.getLogger(__name__)
 AUDIT_TABLE = "ADMMPP.TBL_VIV_AUD_TASAS_RNTB_PND_CT"
@@ -34,7 +35,7 @@ ORDER = ("ORDER BY STR_SEGMENTO ASC, STR_LINEA ASC, NUM_RANGO_INFERIOR_RP_ACTUAL
 
 class CurrentWeightedProfitabilityHomeLoanRepository:
     def __init__(self, connect=None):
-        self._connect = connect or OpexHomeLoanRepository._default_connect
+        self._connect = connect or _default_connect
 
     def _all(self, sql, params=()):
         with self._connect() as cn:

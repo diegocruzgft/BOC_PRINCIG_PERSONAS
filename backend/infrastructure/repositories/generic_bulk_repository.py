@@ -1,7 +1,7 @@
 """Sustituto de sandbox de GenericBulkRepository del equipo (el codigo real no esta en este repositorio). Mismo contrato
 de uso: bulk_execute_sp(procedure_name, items, batch_size, parameter_name, max_payload_bytes, min_batch_size, extra_params).
 `db` expone fetch_all(sql, params) y execute_sp(procedure_name, params) -> fila ok/message/insertados/actualizados/afectados
-(dict). Sustituto: con varios lotes, extra_params (p. ej. truncate=1) solo viaja en el primer lote; los demas llevan
+(dict o tupla). Sustituto: con varios lotes, extra_params (p. ej. truncate=1) solo viaja en el primer lote; los demas llevan
 truncate=0 para no borrar lo ya cargado."""
 import json
 from typing import Any, Dict, List, Optional
@@ -30,8 +30,11 @@ class GenericBulkRepository:
             if not first and "truncate" in params:
                 params["truncate"] = 0
             result = self.db.execute_sp(procedure_name, params)
+            if not isinstance(result, dict):  # fila de salida como tupla (ok, message, insertados, actualizados, afectados): SqlServerDb / doble de VIV_018
+                result = dict(zip(("ok", "message", "insertados", "actualizados", "afectados"), result or ()))
             if not result.get("ok"):
-                raise AppError(message=result.get("message") or "El procedimiento rechazó la carga.", code="VALIDATION_ERROR", details={"procedure": procedure_name})
+                raise AppError(message=result.get("message") or "El procedimiento rechazó la carga.", code="VALIDATION_ERROR",
+                               details={"source": "stored_procedure", "procedure": procedure_name})
             total += result.get("afectados") or 0
             first, start = False, start + len(batch)
         return total

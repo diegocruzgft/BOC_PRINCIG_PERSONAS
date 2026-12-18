@@ -43,7 +43,7 @@ async function cargar() {
   const r = await fetch("/api/load-params?" + PT, { method: "POST", body, headers: { "Content-Type": "application/json", "X-Usuario": $("usuario").value } });
   const d = await r.json();
   if (r.ok) {
-    $("estado").textContent = `Cargue exitoso: ${d.registros_cargados} registros (reemplazo de ${d.registros_reemplazados}).`; $("estado").className = "ok";
+    $("estado").textContent = `Cargue exitoso: ${d.registros_cargados} registros${d.registros_reemplazados === undefined ? "" : ` (reemplazo de ${d.registros_reemplazados})`}.`; $("estado").className = "ok";
     page = 1; await cargarGrilla();
   } else {
     $("estado").textContent = "Cargue rechazado: no se modifico la informacion."; $("estado").className = "err";

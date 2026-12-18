@@ -16,7 +16,7 @@ Entre casos, use «Reiniciar sandbox» si necesita partir de vacío. Formato de 
 | 8 | Columna duplicada | Cargar `opex_vivienda_columna_duplicada.xlsx` | Rechazado: «La columna 'OPEX_EA' está duplicada» |
 | 9 | Reemplazo total (CA5) | Tras el caso 1, cargar el del caso 6 | La grilla pasa de 36 a 5 registros; usuario/fecha cambian |
 | 10 | Solo consulta (CA6) | Revisar la pantalla; `curl -X DELETE http://127.0.0.1:8077/api/get-params` | No hay botones de editar/borrar; el servidor responde 501 |
-| 11 | Auditoría | `curl "http://127.0.0.1:8077/api/get-audit?paramType=opex_vivienda"` | Un registro por cargue (EXITOSO/RECHAZADO), el más reciente primero |
+| 11 | Sin auditoría | `curl -i "http://127.0.0.1:8077/api/get-audit?paramType=opex_vivienda"` | 400: la HU no exige auditar el cargue de OPEX (el último cargue de la grilla sale de la tabla) |
 | 12 | Catálogo contra repositorio | Excel con segmento `NO_EXISTE` | Rechazado «no existe en SEGMENTOS» (mensaje sin cambio; tabla física `TBL_SEGMENTOS`; catálogo leído del repositorio, no de lista fija) |
 
 ## Pruebas que requieren al banco (no se pueden hacer aquí)

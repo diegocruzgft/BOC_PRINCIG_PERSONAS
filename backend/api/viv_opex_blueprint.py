@@ -1,10 +1,10 @@
 """Blueprint de Azure Functions (modelo v2) del parametro OPEX Vivienda. ESCRITO Y NO EJECUTADO: no hay Azure Functions
-Core Tools en el entorno. Envoltorio delgado sobre opex_home_loan_controller; se registra en function_app.py."""
+Core Tools en el entorno. Envoltorio delgado sobre viv_opex_controller; se registra en function_app.py."""
 import json
 
 import azure.functions as func
 
-from api.opex_home_loan_controller import get_audit, get_params, load_params
+from api.viv_opex_controller import get_audit, get_params, load_params
 
 bp = func.Blueprint()
 _repo = None

@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
-from api.opex_home_loan_controller import get_audit, get_params, load_params  # noqa: E402
+from api.viv_opex_controller import get_audit, get_params, load_params  # noqa: E402
 from dependencies import build_repositories  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox")

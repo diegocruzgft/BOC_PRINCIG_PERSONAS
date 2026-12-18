@@ -2,9 +2,8 @@
 import dataclasses
 
 import config
-from application.use_cases.get_opex_home_loan_params_use_case import paged, parse_page
+from application.use_cases.home_loan_param_helpers import iso, norm, paged, parse_page
 from application.use_cases.load_current_weighted_profitability_home_loan_params_use_case import fmt
-from application.use_cases.load_opex_home_loan_params_use_case import iso, norm
 from infrastructure.repositories.current_weighted_profitability_home_loan_repository import CurrentWeightedProfitabilityHomeLoanRepository
 
 

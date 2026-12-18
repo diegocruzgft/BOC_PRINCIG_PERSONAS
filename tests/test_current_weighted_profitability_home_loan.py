@@ -13,14 +13,14 @@ from unittest import mock
 import support as s
 import config
 import local_runner
-from api import opex_home_loan_controller as handlers
+from api import viv_opex_controller as handlers
 from application.use_cases.load_current_weighted_profitability_home_loan_params_use_case import (
     LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase, check_escala, read_items, to_decimal)
 from datetime import datetime
 from infrastructure.repositories import in_memory_sp_merge_viv_tasas_rntb_pnd_ct as sp
 from infrastructure.repositories.in_memory_current_weighted_profitability_home_loan_repository import \
     InMemoryCurrentWeightedProfitabilityHomeLoanRepository as InMemoryRpActualRepository
-from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
+from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository
 from xlsx_writer import build_xlsx
 from fixtures.generate_fixtures_rp_actual import COLS
 
@@ -344,7 +344,7 @@ class SpDobleTest(unittest.TestCase):
 class HttpTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = local_runner.serve({"opex_vivienda": InMemoryOpexHomeLoanRepository(), config.CWP_PARAM_TYPE: InMemoryRpActualRepository()}, port=0)
+        cls.srv = local_runner.serve({"opex_vivienda": InMemoryVivOpexRepository(), config.CWP_PARAM_TYPE: InMemoryRpActualRepository()}, port=0)
         cls.base = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 

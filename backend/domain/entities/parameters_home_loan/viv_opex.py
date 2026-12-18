@@ -14,25 +14,41 @@ class VivOpex:
                 try:
                     Validator.validate_non_empty(value)
                 except Exception:
-                    raise AppError(message=f"El campo '{field_name}' es obligatorio.", code="VALIDATION_ERROR", details={"field": field_name, "received": value})
+                    raise AppError(
+                        message=f"El campo '{field_name}' es obligatorio.",
+                        code="VALIDATION_ERROR",
+                        details={"field": field_name, "received": value},
+                    )
             try:
                 rango_plazo_inferior = float(rango_plazo_inferior)
                 if math.isnan(rango_plazo_inferior) or rango_plazo_inferior < 0:
                     raise ValueError()
             except (TypeError, ValueError):
-                raise AppError(message="El campo 'rango_plazo_inferior' debe ser un número mayor o igual a cero.", code="VALIDATION_ERROR", details={"field": "rango_plazo_inferior", "received": rango_plazo_inferior})
+                raise AppError(
+                    message="El campo 'rango_plazo_inferior' debe ser un número mayor o igual a cero.",
+                    code="VALIDATION_ERROR",
+                    details={"field": "rango_plazo_inferior", "received": rango_plazo_inferior},
+                )
             try:
                 rango_monto_inferior = float(rango_monto_inferior)
                 if math.isnan(rango_monto_inferior) or rango_monto_inferior < 0:
                     raise ValueError()
             except (TypeError, ValueError):
-                raise AppError(message="El campo 'rango_monto_inferior' debe ser un número mayor o igual a cero.", code="VALIDATION_ERROR", details={"field": "rango_monto_inferior", "received": rango_monto_inferior})
+                raise AppError(
+                    message="El campo 'rango_monto_inferior' debe ser un número mayor o igual a cero.",
+                    code="VALIDATION_ERROR",
+                    details={"field": "rango_monto_inferior", "received": rango_monto_inferior},
+                )
             try:
                 opex_ea = float(opex_ea)
                 if math.isnan(opex_ea) or opex_ea < 0 or opex_ea > 100:
                     raise ValueError()
             except (TypeError, ValueError):
-                raise AppError(message="El campo 'opex_ea' debe estar entre 0% y 100%.", code="VALIDATION_ERROR", details={"field": "opex_ea", "received": opex_ea})
+                raise AppError(
+                    message="El campo 'opex_ea' debe estar entre 0% y 100%.",
+                    code="VALIDATION_ERROR",
+                    details={"field": "opex_ea", "received": opex_ea},
+                )
             self.segmento = str(segmento).strip()
             self.linea = str(linea).strip()
             self.rango_plazo_inferior = rango_plazo_inferior
@@ -43,7 +59,11 @@ class VivOpex:
         except AppError:
             raise
         except Exception as e:
-            raise AppError(message="Ocurrió un problema al procesar la información. Por favor revisa los datos e inténtalo nuevamente.", code="INTERNAL_ERROR", details={"exception": str(e)})
+            raise AppError(
+                message="Ocurrió un problema al procesar la información. Por favor revisa los datos e inténtalo nuevamente.",
+                code="INTERNAL_ERROR",
+                details={"exception": str(e)},
+            )
 
     def __repr__(self):
         return (

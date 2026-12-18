@@ -7,7 +7,7 @@ from datetime import datetime
 import support as s  # noqa: F401  (configura sys.path)
 from infrastructure.repositories import in_memory_sp_merge_viv_tasas_rntb_pnd_ct as sp
 from infrastructure.repositories.in_memory_current_weighted_profitability_home_loan_repository import SEED_CLUSTERS, SEED_RANGOS_CLUSTER
-from infrastructure.repositories.in_memory_opex_home_loan_repository import SEED_LINEAS, SEED_SEGMENTOS
+from infrastructure.repositories.in_memory_viv_opex_repository import SEED_LINEAS, SEED_SEGMENTOS
 
 RP_COLUMNS = ["Segmento", "Línea", "Rango_inferior_RP_actual", "Clúster", "Rango_cluster", "Piso_RP_actual", "Techo_RP_actual",
               "Parametro_ponderacion_portafolio_actual", "Parametro_ponderacion_portafolio_nuevo"]

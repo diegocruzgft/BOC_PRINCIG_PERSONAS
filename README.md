@@ -7,9 +7,9 @@
 ## Qué hay
 | Carpeta | Contenido | ¿Se ejecutó aquí? |
 | --- | --- | --- |
-| `db/sql/` | Esquemas ADMMPP/ADMMPP_PR, tablas de apoyo, `TBL_VIV_TASAS_OPEX`, `VW_VIV_TASAS_OPEX`, `SP_MERGE_VIV_TASAS_OPEX`, auditoría propuesta | **No** (no hay SQL Server) |
+| `db/sql/` | Esquemas ADMMPP/ADMMPP_PR, tablas de apoyo, `TBL_VIV_TASAS_OPEX`, `VW_VIV_TASAS_OPEX`, `SP_MERGE_VIV_TASAS_OPEX` (sin auditoría de OPEX: la HU no la exige) | **No** (no hay SQL Server) |
 | `backend/` (`api/`, `application/use_cases/`, `domain/entities/parameters_home_loan/`, `infrastructure/repositories/`, `utils/`, `config.py`) | Capas MPP: controlador y blueprint -> casos de uso (reglas de negocio) -> repositorio (SQL Server; doble en memoria para pruebas) -> entidades de dominio | Sí (memoria); SQL **no** |
-| `backend/function_app.py` + `backend/api/opex_home_loan_blueprint.py` | Azure Functions v2 con blueprint (`get-params`, `load-params`, `get-audit`) | **No** (no hay Core Tools) |
+| `backend/function_app.py` + `backend/api/viv_opex_blueprint.py` | Azure Functions v2 con blueprint (`get-params`, `load-params`; `get-audit` solo RP Actual) | **No** (no hay Core Tools) |
 | `backend/local_runner.py` | Mismos 3 endpoints con `http.server` + sirve la pantalla del sandbox | Sí |
 | `front/*.snippet.ts` | Entrada Angular real (**no compilada**) | No |
 | `front/sandbox/` | Pantalla HTML+JS del sandbox (**no es el módulo real**) | Sintaxis JS verificada; flujo por HTTP verificado |

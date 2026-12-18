@@ -1,3 +1,4 @@
+from io import BytesIO
 from typing import Any
 
 from domain.entities.parameters_home_loan.viv_opex import VivOpex
@@ -5,7 +6,6 @@ from utils.convert_data import parse_percent
 from utils.errors import AppError
 from utils.excel_validator import ExcelValidator, read_excel_frame
 from utils.text_normalizer import fix_excel_columns
-from utils.xlsx_reader import XlsxError
 
 GRID_ID = "viv_opex"  # STR_ID en ADMMPP.TBL_CONF_GRID
 
@@ -17,21 +17,37 @@ class LoadVivOpexUseCase:
     def execute(self, file_bytes: bytes, user: str, case_name: str) -> Any:
         # 1. Entrada requerida
         if not file_bytes or not user or not case_name:
-            raise AppError(message="File, user y case_name son requeridos.", code="BAD_REQUEST", details={"has_file_bytes": bool(file_bytes), "user": user, "case_name": case_name})
+            raise AppError(
+                message="File, user y case_name son requeridos.",
+                code="BAD_REQUEST",
+                details={"has_file_bytes": bool(file_bytes), "user": user, "case_name": case_name},
+            )
         if not hasattr(self.repository, "bulk_upsert"):
-            raise AppError(message="El repositorio configurado no permite cargar la información.", code="CONFIG_ERROR", details={"case_name": case_name})
+            raise AppError(
+                message="El repositorio configurado no permite cargar la información.",
+                code="CONFIG_ERROR",
+                details={"case_name": case_name},
+            )
         # 2. Columnas esperadas (TBL_CONF_GRID)
         try:
             valid_columns = self.repository.get_columns_excel(GRID_ID)
         except AppError:
             raise
         except Exception as e:
-            raise AppError(message="Error al cargar/validar la configuración del caso.", code="CONFIG_ERROR", details={"case_name": case_name, "reason": str(e)})
+            raise AppError(
+                message="Error al cargar/validar la configuración del caso.",
+                code="CONFIG_ERROR",
+                details={"case_name": case_name, "reason": str(e)},
+            )
         # 3. Leer Excel
         try:
-            df = read_excel_frame(file_bytes)
-        except XlsxError as e:
-            raise AppError(message="No fue posible leer el archivo Excel.", code="PARSE_ERROR", details={"case_name": case_name, "reason": str(e)})
+            df = read_excel_frame(BytesIO(file_bytes).getvalue())
+        except Exception as e:
+            raise AppError(
+                message="No fue posible leer el archivo Excel.",
+                code="PARSE_ERROR",
+                details={"case_name": case_name, "reason": str(e)},
+            )
         # 4. Filas y columnas esperadas
         try:
             df = ExcelValidator.normalize_rows(df, valid_columns)
@@ -39,7 +55,11 @@ class LoadVivOpexUseCase:
         except AppError:
             raise
         except Exception as e:
-            raise AppError(message="Error en las validaciones de negocio.", code="VALIDATION_ERROR", details={"case_name": case_name, "valid_columns": valid_columns, "reason": str(e)})
+            raise AppError(
+                message="Error en las validaciones de negocio.",
+                code="VALIDATION_ERROR",
+                details={"case_name": case_name, "valid_columns": valid_columns, "reason": str(e)},
+            )
         # 5. Normalizar estructura
         try:
             df = fix_excel_columns(df=df, expected_columns=valid_columns)
@@ -48,7 +68,11 @@ class LoadVivOpexUseCase:
         except AppError:
             raise
         except Exception as e:
-            raise AppError(message="Error al normalizar/validar columnas del Excel.", code="VALIDATION_ERROR", details={"case_name": case_name, "reason": str(e)})
+            raise AppError(
+                message="Error al normalizar/validar columnas del Excel.",
+                code="VALIDATION_ERROR",
+                details={"case_name": case_name, "reason": str(e)},
+            )
         # 6. Entidades por fila
         entities = []
         try:
@@ -65,15 +89,27 @@ class LoadVivOpexUseCase:
                         )
                     )
                 except AppError as e:
-                    raise AppError(message=f"Error en la fila {index + 2}: {e.message}", code=e.code, details={**(e.details or {}), "case_name": case_name, "fila_excel": index + 2})
+                    raise AppError(
+                        message=f"Error en la fila {index + 2}: {e.message}",
+                        code=e.code,
+                        details={**(e.details or {}), "case_name": case_name, "fila_excel": index + 2},
+                    )
         except AppError:
             raise
         except Exception as e:
-            raise AppError(message="Error al construir las entidades de Opex Vivienda.", code="UNEXPECTED_ERROR", details={"case_name": case_name, "reason": str(e)})
+            raise AppError(
+                message="Error al construir las entidades de Opex Vivienda.",
+                code="UNEXPECTED_ERROR",
+                details={"case_name": case_name, "reason": str(e)},
+            )
         # 7. Escritura (el SP valida catálogos, duplicados y responde ok/message)
         try:
             return self.repository.bulk_upsert([item.to_dict() for item in entities])
         except AppError:
             raise
         except Exception as e:
-            raise AppError(message="Error durante la escritura en base de datos.", code="DB_WRITE_ERROR", details={"reason": str(e)})
+            raise AppError(
+                message="Error durante la escritura en base de datos.",
+                code="DB_WRITE_ERROR",
+                details={"reason": str(e)},
+            )

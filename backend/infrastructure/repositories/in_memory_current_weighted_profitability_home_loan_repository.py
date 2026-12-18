@@ -13,7 +13,7 @@ from domain.entities.parameters_home_loan.current_weighted_profitability_home_lo
 from domain.exceptions import RepositoryError
 from infrastructure.repositories import in_memory_sp_merge_viv_tasas_rntb_pnd_ct as sp
 from infrastructure.repositories.current_weighted_profitability_home_loan_repository import CurrentWeightedProfitabilityHomeLoanRepository
-from infrastructure.repositories.in_memory_opex_home_loan_repository import SEED_LINEAS, SEED_SEGMENTOS, _now
+from infrastructure.repositories.in_memory_viv_opex_repository import SEED_LINEAS, SEED_SEGMENTOS, _now
 
 SEED_CLUSTERS = ["CLUSTER_FICTICIO_1", "CLUSTER_FICTICIO_2"]
 SEED_RANGOS_CLUSTER = ["RANGO_CLUSTER_FICTICIO_A", "RANGO_CLUSTER_FICTICIO_B"]
