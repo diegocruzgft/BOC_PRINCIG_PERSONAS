@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 
 import support as s
+from infrastructure.repositories import in_memory_sp_merge_viv_tasas_opex as sp
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
 import local_runner
 
@@ -23,7 +24,8 @@ class FixturesTest(unittest.TestCase):
     def test_duplicados(self):
         r = self.run_file("opex_vivienda_duplicados.xlsx")
         self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
-        self.assertTrue(r.errors[0]["mensaje"].startswith("El registro que intenta cargar ya existe para la llave "))
+        self.assertTrue(r.errors[0]["mensaje"].startswith("El registro que intenta cargar ya existe para la llave Segmento="))
+        self.assertIn(", Línea=", r.errors[0]["mensaje"])
 
     def test_columna_faltante(self):
         self.assertEqual(s.codes(self.run_file("opex_vivienda_columna_faltante.xlsx")), ["COLUMNA_FALTANTE"])
@@ -35,8 +37,9 @@ class FixturesTest(unittest.TestCase):
 
     def test_fuera_de_rango(self):
         r = self.run_file("opex_vivienda_fuera_de_rango.xlsx")
-        self.assertEqual(s.codes(r), ["VALOR_INVALIDO"] * 3)
-        self.assertEqual([e["fila"] for e in r.errors], [2, 3, 4])
+        # el SP devuelve un solo mensaje (el del primer paso que falla): el valor 'abc' es error de tipo (paso 4)
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
+        self.assertEqual(r.errors[0]["mensaje"], sp.MSG_REQUIRED)
 
     def test_columna_duplicada(self):
         self.assertEqual(s.codes(self.run_file("opex_vivienda_columna_duplicada.xlsx")), ["COLUMNA_DUPLICADA"])
@@ -73,7 +76,7 @@ class HttpRunnerTest(unittest.TestCase):
         body, h = self.multipart("dup.xlsx", s.fixture("opex_vivienda_duplicados.xlsx"))
         st, out = self.call("POST", "/api/load-params" + q, body, h)
         self.assertEqual(st, 422)
-        self.assertIn("ya existe para la llave", out["errores"][0]["mensaje"])
+        self.assertIn("ya existe para la llave Segmento=", out["errores"][0]["mensaje"])
         self.assertEqual(self.call("GET", "/api/get-params" + q)[1]["total"], 0)
 
         body, h = self.multipart("ok.xlsx", s.fixture("opex_vivienda_valido.xlsx"))

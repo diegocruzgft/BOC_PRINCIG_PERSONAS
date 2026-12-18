@@ -1,19 +1,24 @@
 """Doble de pruebas del OpexHomeLoanRepository: base simulada en memoria del sandbox local y de las pruebas.
 Implementa los mismos metodos que opex_home_loan_repository.py (no es una capa nueva: es la misma clase de repositorio
 con almacenamiento en memoria). Datos de apoyo FICTICIOS (iguales a los de db/sql/01_tablas_apoyo.sql).
-El reemplazo es atomico: se arma la lista nueva y se intercambia de una vez."""
+`merge` llama al doble del SP (in_memory_sp_merge_viv_tasas_opex.py), que reproduce sus pasos, mensajes y contrato
+ok/message, y luego escribe la auditoria app-side como el repositorio real. El reemplazo es atomico: la tabla solo se
+intercambia si el SP devuelve ok."""
 import threading
 from dataclasses import replace
 from datetime import datetime, timezone
+from decimal import Decimal
 
-from domain.entities.parameters_home_loan.home_loan_catalogs import HomeLoanCatalogs
+from domain.entities.parameters_home_loan.opex_home_loan import OpexHomeLoan
 from domain.entities.parameters_home_loan.opex_home_loan_audit import OpexHomeLoanAudit
+from domain.entities.parameters_home_loan.sp_load_result import SpLoadResult
 from domain.exceptions import RepositoryError
+from infrastructure.repositories import in_memory_sp_merge_viv_tasas_opex as sp
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
 
 SEED_SEGMENTOS = ["SEG_FICTICIO_A", "SEG_FICTICIO_B", "SEG_FICTICIO_C"]
 SEED_LINEAS = ["LINEA_FICTICIA_1", "LINEA_FICTICIA_2"]
-SEED_PLAZOS = {"VIVIENDA": [60, 120, 180, 240]}
+SEED_PLAZOS = {"VIVIENDA": [60, 120, 180, 240]}   # TBL_PRODUCTOS + TBL_PRODUCTO_PLAZOS (NUM_PLAZO = '60;120;180;240')
 
 
 def _now():
@@ -24,31 +29,34 @@ class InMemoryOpexHomeLoanRepository(OpexHomeLoanRepository):
     def __init__(self, segmentos=None, lineas=None, plazos=None, clock=_now):
         self.segmentos = list(SEED_SEGMENTOS if segmentos is None else segmentos)
         self.lineas = list(SEED_LINEAS if lineas is None else lineas)
-        self.plazos = {k: list(v) for k, v in (SEED_PLAZOS if plazos is None else plazos).items()}
+        self.productos = {k: ";".join(str(p) for p in v) for k, v in (SEED_PLAZOS if plazos is None else plazos).items()}
         self.clock = clock
         self._data, self._audit = [], []
         self._lock = threading.Lock()
-        self.fail_on_replace = False  # solo para pruebas: simula una caida a mitad del cargue
+        self.fail_on_replace = False  # solo para pruebas: simula una caida (conexion) durante el cargue
 
     def reset(self):
         with self._lock:
             self._data, self._audit = [], []
 
-    def get_catalogs(self, producto):
-        return HomeLoanCatalogs(list(self.segmentos), list(self.lineas), set(self.plazos.get(producto, [])))
-
-    def replace_all(self, records, user, file_name):
+    def merge(self, items_json, truncate, user, file_name, processed_at):
         with self._lock:
-            now = self.clock()
-            new = [replace(r, fecha_cargue=now, usuario_cargue=user) for r in records]
             if self.fail_on_replace:
                 raise RepositoryError("fallo simulado")  # antes de tocar _data: todo o nada
-            replaced = len(self._data)
-            self._data = new
-            audit = OpexHomeLoanAudit(fecha_hora=now, usuario=user, resultado="EXITOSO", nombre_archivo=file_name,
-                                      registros_nuevos=len(new), registros_anteriores=replaced)
-            self._audit.append(audit)
-            return audit
+            previous = len(self._data)
+            result, new = sp.run(items_json, truncate, productos=self.productos, segmentos=self.segmentos,
+                                 lineas=self.lineas, table=self._data, now=processed_at)
+            if result.ok:
+                self._data = new
+                self._audit.append(OpexHomeLoanAudit(fecha_hora=processed_at, usuario=user, resultado="EXITOSO",
+                                                     nombre_archivo=file_name, registros_nuevos=result.insertados,
+                                                     registros_anteriores=previous))
+            else:
+                self._audit.append(OpexHomeLoanAudit(fecha_hora=processed_at, usuario=user, resultado="RECHAZADO",
+                                                     nombre_archivo=file_name, detalle=(result.message or "")[:2000]))
+            result.registros_anteriores = previous
+            result.fecha_hora = processed_at
+            return result
 
     def log_rejection(self, user, file_name, detail):
         with self._lock:
@@ -56,12 +64,17 @@ class InMemoryOpexHomeLoanRepository(OpexHomeLoanRepository):
                                                  nombre_archivo=file_name, detalle=(detail or "")[:2000]))
 
     @staticmethod
+    def _entity(t):
+        return OpexHomeLoan(segmento=t["segmento"], linea=t["linea"], rango_plazo_inferior=t["plazo"], rango_monto_inferior=t["monto"],
+                            opex_ea=(t["fraction"] * 100).quantize(Decimal("1e-4")), fecha_cargue=t["fecha"], usuario_cargue=t["usuario"])
+
+    @staticmethod
     def _sort_key(r):
         return (r.segmento.casefold(), r.linea.casefold(), r.rango_plazo_inferior, r.rango_monto_inferior)
 
     def get_all(self, filters, page, page_size):
         with self._lock:
-            rows = list(self._data)
+            rows = [self._entity(t) for t in self._data]
         for f in ("segmento", "linea"):
             if filters.get(f):
                 rows = [r for r in rows if filters[f].casefold() in getattr(r, f).casefold()]

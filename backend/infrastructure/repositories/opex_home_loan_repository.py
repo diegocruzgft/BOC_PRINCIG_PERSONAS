@@ -3,9 +3,12 @@ negocio (eso es del caso de uso) y no conoce HTTP ni casos de uso. Devuelve enti
 ESCRITO Y NO EJECUTADO: no hay SQL Server ni pyodbc en el entorno de construccion.
 Conexion solo por variables de entorno (SQL_SERVER, SQL_DATABASE, SQL_USER, SQL_PASSWORD); sin secretos en el codigo.
 Consultas parametrizadas; mapeo EXPLICITO columna fisica -> atributo (ver _COLUMNS y _AUDIT_COLUMNS).
-Metodos: get_all, get_catalogs, get_last_load, get_audit, replace_all (llama SP_MERGE_VIV_TASAS_OPEX), log_rejection.
+Metodos: get_all, get_last_load, get_audit, merge (llama SP_MERGE_VIV_TASAS_OPEX con @items_json y @truncate, interpreta ok/message
+y escribe la auditoria app-side), log_rejection (auditoria de un rechazo previo al SP, p. ej. estructura del Excel).
+Las validaciones de negocio (pasos 1 a 11 del SP) viven en el SP: aqui no se repiten.
 El doble de pruebas en memoria (in_memory_opex_home_loan_repository.py) implementa esta misma interfaz."""
-import json
+import logging
+from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 try:  # import protegido: el sandbox funciona sin pyodbc
@@ -14,16 +17,17 @@ except ImportError:  # pragma: no cover
     pyodbc = None
 
 import config
-from domain.entities.parameters_home_loan.home_loan_catalogs import HomeLoanCatalogs
 from domain.entities.parameters_home_loan.opex_home_loan import OpexHomeLoan
 from domain.entities.parameters_home_loan.opex_home_loan_audit import OpexHomeLoanAudit
+from domain.entities.parameters_home_loan.sp_load_result import SpLoadResult
 from domain.exceptions import RepositoryError
 
+log = logging.getLogger(__name__)
 AUDIT_TABLE = "ADMMPP.TBL_VIV_AUDITORIA_TASAS_OPEX"
 # Mapeo explicito (columna fisica -> atributo del dominio), en el orden del SELECT
 _COLUMNS = (("STR_SEGMENTO", "segmento"), ("STR_LINEA", "linea"),
             ("NUM_RANGO_PLAZO_INFERIOR", "rango_plazo_inferior"), ("NUM_RANGO_MONTO_INFERIOR", "rango_monto_inferior"),
-            ("NUM_OPEX_EA", "opex_ea"), ("DTM_FECHA_CARGUE", "fecha_cargue"), ("STR_USUARIO_CARGUE", "usuario_cargue"))
+            ("NUM_OPEX_EA", "opex_ea"), ("DTM_FECHA_CREACION", "fecha_cargue"), ("STR_USUARIO_CREACION", "usuario_cargue"))
 _AUDIT_COLUMNS = (("NUM_ID_AUDITORIA", "id"), ("DTM_FECHA_HORA", "fecha_hora"), ("STR_USUARIO", "usuario"),
                   ("STR_RESULTADO", "resultado"), ("STR_NOMBRE_ARCHIVO", "nombre_archivo"),
                   ("NUM_REGISTROS_NUEVOS", "registros_nuevos"), ("NUM_REGISTROS_ANTERIORES", "registros_anteriores"),
@@ -53,32 +57,37 @@ class OpexHomeLoanRepository:
         with self._connect() as cn:
             return cn.cursor().execute(sql, params).fetchall()
 
-    def get_catalogs(self, producto: str) -> HomeLoanCatalogs:
-        seg = [r[0] for r in self._all("SELECT STR_NOMBRE FROM ADMMPP.TBL_SEGMENTOS WHERE BLN_ACTIVO = 1")]
-        lin = [r[0] for r in self._all("SELECT STR_NOMBRE FROM ADMMPP.TBL_VIV_LINEAS_CREDITO WHERE BLN_ACTIVO = 1")]
-        plz = {r[0] for r in self._all("SELECT NUM_PLAZO FROM ADMMPP.TBL_VIV_PRODUCTO_PLAZOS WHERE STR_PRODUCTO = ? AND BLN_ACTIVO = 1", (producto,))}
-        return HomeLoanCatalogs(seg, lin, plz)
-
-    def replace_all(self, records: List[OpexHomeLoan], user: str, file_name: str) -> OpexHomeLoanAudit:
-        """Reemplazo TOTAL en una sola transaccion (SP). Lanza RepositoryError sin dejar cambios."""
-        payload = json.dumps([{"STR_SEGMENTO": r.segmento, "STR_LINEA": r.linea,
-                               "NUM_RANGO_PLAZO_INFERIOR": r.rango_plazo_inferior,
-                               "NUM_RANGO_MONTO_INFERIOR": r.rango_monto_inferior,
-                               "NUM_OPEX_EA": float(r.opex_ea)} for r in records])
+    def merge(self, items_json: str, truncate: bool, user: str, file_name: str, processed_at) -> SpLoadResult:
+        """Llama el SP (una sola transaccion dentro del SP) y audita con su ok/message. Lanza RepositoryError solo si
+        la llamada falla (conexion); un rechazo de negocio NO es excepcion: vuelve como ok=False y message."""
         try:
             with self._connect() as cn:
-                row = cn.cursor().execute(
-                    "EXEC ADMMPP_PR.SP_MERGE_VIV_TASAS_OPEX @JSON=?, @USUARIO=?, @NOMBRE_ARCHIVO=?, @PRODUCTO=?",
-                    (payload, user, file_name, config.producto_vivienda())).fetchone()
-            return OpexHomeLoanAudit(fecha_hora=row[2], usuario=user, resultado="EXITOSO", nombre_archivo=file_name,
-                                     registros_nuevos=row[0], registros_anteriores=row[1])
-        except Exception as exc:  # el SP hizo ROLLBACK
+                previous = cn.cursor().execute("SELECT COUNT(*) FROM ADMMPP.TBL_VIV_TASAS_OPEX").fetchone()[0]
+                row = cn.cursor().execute("EXEC ADMMPP_PR.SP_MERGE_VIV_TASAS_OPEX @items_json=?, @truncate=?",
+                                          (items_json, 1 if truncate else 0)).fetchone()
+        except Exception as exc:
             raise RepositoryError(str(exc))
+        result = SpLoadResult(ok=bool(row[0]), message=row[1], insertados=row[2], actualizados=row[3], afectados=row[4],
+                              registros_anteriores=previous, fecha_hora=processed_at)
+        try:  # la auditoria no debe tapar el resultado del SP (que ya hizo su commit o rollback)
+            self._audit_row(user, file_name, processed_at, result)
+        except Exception:
+            log.exception("No se pudo escribir la auditoria del cargue")
+        return result
+
+    def _audit_row(self, user, file_name, processed_at, result: SpLoadResult):
+        with self._connect() as cn:
+            cn.cursor().execute(
+                "INSERT INTO %s (DTM_FECHA_HORA, STR_USUARIO, STR_RESULTADO, STR_NOMBRE_ARCHIVO, NUM_REGISTROS_NUEVOS, "
+                "NUM_REGISTROS_ANTERIORES, STR_DETALLE) VALUES (?, ?, ?, ?, ?, ?, ?)" % AUDIT_TABLE,
+                (processed_at, user, "EXITOSO" if result.ok else "RECHAZADO", file_name,
+                 result.insertados if result.ok else None, result.registros_anteriores if result.ok else None,
+                 None if result.ok else (result.message or "")[:2000]))
 
     def log_rejection(self, user: str, file_name: str, detail: str) -> None:
-        with self._connect() as cn:
-            cn.cursor().execute("EXEC ADMMPP_PR.SP_MERGE_VIV_RECHAZ_TASAS_OPEX @USUARIO=?, @NOMBRE_ARCHIVO=?, @DETALLE=?",
-                                (user, file_name, detail))
+        """Auditoria de un rechazo que ocurre ANTES de llamar al SP (estructura del archivo). Insercion directa."""
+        self._audit_row(user, file_name, datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None),
+                        SpLoadResult(ok=False, message=detail))
 
     def get_all(self, filters: dict, page: int, page_size: int) -> Tuple[List[OpexHomeLoan], int]:
         """filters: dict de los 4 campos de la llave (None = sin filtro). Orden ascendente de la HU (se aplica aqui:

@@ -1,17 +1,18 @@
 """Caso de uso de cargue masivo OPEX Vivienda (patron de load_opex_params_use_case.py; el codigo real no esta
-disponible, este es codigo propio del sandbox). Aqui viven TODAS las reglas de negocio del cargue (estructura del
-archivo, tipos, rangos, catalogos, llave duplicada); el repositorio solo accede a datos.
-Reemplazo total solo si TODO valida; un cargue fallido no cambia nada. Sin SQL, sin Azure Functions."""
+disponible, este es codigo propio del sandbox). Valida SOLO lo que el SP no puede cubrir: lectura y estructura del Excel
+(archivo ilegible, encabezados faltantes o duplicados, sin registros). Todo lo demas (obligatorios y tipos, rangos,
+catalogos, plazos, duplicados, S0 v2) lo valida SP_MERGE_VIV_TASAS_OPEX (pasos 1 a 11); aqui se arma @items_json y se
+interpreta ok/message del SP. Reemplazo total (@truncate = 1) solo si TODO valida. Sin SQL, sin Azure Functions."""
 import logging
-import re
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime
-from decimal import Decimal, InvalidOperation
-from typing import List, Optional
+import json
+import re
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Optional
 
 import config
-from domain.entities.parameters_home_loan.opex_home_loan import OpexHomeLoan
 from domain.exceptions import RepositoryError
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
 from utils.xlsx_reader import XlsxError, read_rows
@@ -20,7 +21,7 @@ log = logging.getLogger(__name__)
 
 INT32_MAX = 2**31 - 1
 INT64_MAX = 2**63 - 1
-DUP_MESSAGE = "El registro que intenta cargar ya existe para la llave {key}"  # S0: pendiente de validacion del negocio
+DUP_PREFIX = "El registro que intenta cargar ya existe para la llave "   # S0 v2: el texto completo lo arma el SP
 
 
 @dataclass
@@ -75,43 +76,24 @@ def parse_int(v, upper):
     return n, None
 
 
-def parse_opex(v):
-    """-> (Decimal, error). Porcentaje 0..100. Acepta 12.5, '12.5', '12.5%' (punto decimal; SIN convertir fracciones:
-    0.125 significa 0.125 %). NO_DEFINIDO D13: coma decimal rechazada; maximo de decimales = OPEX_EA_MAX_DECIMALS."""
-    if isinstance(v, bool):
-        return None, "debe ser un numero decimal o porcentaje"
-    try:
-        if isinstance(v, str):
-            s = v.strip()
-            if s.endswith("%"):
-                s = s[:-1].strip()
-            if not re.fullmatch(r"[+-]?(\d+(\.\d*)?|\.\d+)", s):
-                return None, "debe ser un numero decimal o porcentaje (punto decimal, ej. 12.5 o 12.5%)"
-            d = Decimal(s)
-        elif isinstance(v, (int, float)):
-            d = Decimal(repr(v))
-        else:
-            return None, "debe ser un numero decimal o porcentaje"
-    except InvalidOperation:
-        return None, "debe ser un numero decimal o porcentaje"
-    if not d.is_finite() or d < 0 or d > 100:
-        return None, "debe estar entre 0 y 100"
-    if -d.normalize().as_tuple().exponent > config.opex_max_decimals():
-        return None, "admite maximo %d decimales" % config.opex_max_decimals()
-    return d, None
-
-
 def format_opex(d):
     return format(Decimal(d).normalize(), "f")
 
 
-def key_text(rec):
-    return " - ".join(str(rec[k]) for k in config.KEY_FIELDS)
+def cell_text(v):
+    """Celda del Excel -> texto para @items_json (el SP convierte con TRY_CONVERT). Los enteros guardados como float
+    (12.0) se envian como entero; el resto se envia tal cual (el SP rechaza lo que no sea del tipo)."""
+    if v is None or (isinstance(v, str) and v.strip() == ""):
+        return None
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() else format(Decimal(repr(v)), "f")
+    return norm(v)
 
 
-def validate_file(data, catalogs):
-    """bytes xlsx + catalogos -> (registros: lista de OpexHomeLoan, errores).
-    Si errores no esta vacia NO se debe cargar nada."""
+def read_items(data, user, processed_at):
+    """bytes xlsx -> (items para @items_json, errores de estructura). Si hay errores NO se llama al SP."""
     try:
         rows = read_rows(data)
     except XlsxError as exc:
@@ -135,63 +117,19 @@ def validate_file(data, catalogs):
                for c in valid if norm(c) not in seen]
     if errors:
         return [], errors
-    if len(rows) == start + 1:
-        return [], [err("ESTRUCTURA_INVALIDA", "El archivo no tiene registros")]
     idx = {config.COLUMN_TO_FIELD[c]: seen[norm(c)] for c in valid}  # columnas adicionales: se ignoran
-    cat_seg = {norm(s).casefold(): s for s in catalogs.segmentos}
-    cat_lin = {norm(s).casefold(): s for s in catalogs.lineas}
-    records, keys = [], {}
-    limit = config.max_errors()
-    for n, row in enumerate(rows[start + 1:], start=header_row + 1):  # n = fila Excel
+    items = []
+    for row in rows[start + 1:]:
         cells = {f: (row[i] if i < len(row) else None) for f, i in idx.items()}
         if all(is_blank(c) for c in cells.values()):
             continue
-        rec, row_errors = {}, []
-        for f, col in zip(config.COLUMN_TO_FIELD.values(), valid):
-            if is_blank(cells[f]):
-                row_errors.append(err("VALOR_AUSENTE", "El campo '%s' es obligatorio" % col, columna=col))
-        for f, col, catalog, label in (("segmento", valid[0], cat_seg, "SEGMENTOS"),
-                                       ("linea", valid[1], cat_lin, "LINEAS_CREDITO")):
-            if not is_blank(cells[f]):
-                text = norm(cells[f])
-                rec[f] = catalog.get(text.casefold())
-                if rec[f] is None:
-                    rec[f] = text
-                    row_errors.append(err("FUERA_DE_CATALOGO", "El valor '%s' de '%s' no existe en %s" % (text, col, label), columna=col))
-        for f, col, upper in (("rango_plazo_inferior", valid[2], INT32_MAX), ("rango_monto_inferior", valid[3], INT64_MAX)):
-            if not is_blank(cells[f]):
-                val, e = parse_int(cells[f], upper)
-                if e:
-                    row_errors.append(err("VALOR_INVALIDO", "'%s' %s" % (col, e), columna=col))
-                else:
-                    rec[f] = val
-        if not is_blank(cells["opex_ea"]):
-            val, e = parse_opex(cells["opex_ea"])
-            if e:
-                row_errors.append(err("VALOR_INVALIDO", "'%s' %s" % (valid[4], e), columna=valid[4]))
-            else:
-                rec["opex_ea"] = val
-        if "rango_plazo_inferior" in rec and rec["rango_plazo_inferior"] not in catalogs.plazos:
-            row_errors.append(err("FUERA_DE_CATALOGO", "El plazo %s de '%s' no existe en PRODUCTO_PLAZOS" % (rec["rango_plazo_inferior"], valid[2]), columna=valid[2]))
-        if all(k in rec for k in config.KEY_FIELDS):
-            k = tuple(rec[x] if x not in ("segmento", "linea") else rec[x].casefold() for x in config.KEY_FIELDS)
-            if k in keys:
-                row_errors.append(err("LLAVE_DUPLICADA", DUP_MESSAGE.format(key=key_text(rec))))
-            else:
-                keys[k] = n
-        for e in row_errors:
-            e["fila"] = n
-        errors += row_errors
-        records.append(rec)
-        if len(errors) >= limit:
-            errors = errors[:limit]
-            errors.append(err("DEMASIADOS_ERRORES", "Se muestran los primeros %d errores" % limit))
-            break
-    if not errors and not records:
+        items.append({"Producto": config.producto_vivienda(), "Segmento": cell_text(cells["segmento"]),
+                      "Linea": cell_text(cells["linea"]), "RangoPlazoInferior": cell_text(cells["rango_plazo_inferior"]),
+                      "RangoMontoInferior": cell_text(cells["rango_monto_inferior"]), "OpexEa": cell_text(cells["opex_ea"]),
+                      "UserName": user, "ProcessedDate": processed_at.strftime("%Y-%m-%dT%H:%M:%S.000")})
+    if not items:
         return [], [err("ESTRUCTURA_INVALIDA", "El archivo no tiene registros")]
-    if errors:
-        return [], errors
-    return [OpexHomeLoan(**r) for r in records], []
+    return items, []
 
 
 class LoadOpexHomeLoanParamsUseCase:
@@ -199,16 +137,19 @@ class LoadOpexHomeLoanParamsUseCase:
         self.repo = repository
 
     def execute(self, file_bytes, file_name, user):
-        catalogs = self.repo.get_catalogs(config.producto_vivienda())
-        records, errors = validate_file(file_bytes, catalogs)
+        processed_at = datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None)
+        items, errors = read_items(file_bytes, user, processed_at)
         if errors:
             return self._reject(user, file_name, errors)
         try:
-            audit = self.repo.replace_all(records, user, file_name)
+            sp = self.repo.merge(json.dumps(items, ensure_ascii=False), True, user, file_name, processed_at)
         except RepositoryError as exc:
             log.error("Fallo de repositorio en cargue: %s", exc)
-            return self._reject(user, file_name, [err("ERROR_REPOSITORIO", "No se pudo guardar el cargue; no se modifico la informacion")])
-        return LoadResult(True, audit.registros_nuevos, audit.registros_anteriores, [], iso(audit.fecha_hora))
+            return LoadResult(False, errors=[err("ERROR_REPOSITORIO", "No se pudo guardar el cargue; no se modifico la informacion")])
+        if not sp.ok:  # el repositorio ya audito el rechazo con el message del SP
+            code = "LLAVE_DUPLICADA" if (sp.message or "").startswith(DUP_PREFIX) else "VALIDACION_SP"
+            return LoadResult(False, errors=[err(code, sp.message)])
+        return LoadResult(True, sp.insertados, sp.registros_anteriores, [], iso(sp.fecha_hora))
 
     def _reject(self, user, file_name, errors):
         try:

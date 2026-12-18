@@ -33,12 +33,4 @@ def env(name, default=None):
 
 
 def producto_vivienda():
-    return env("PRODUCTO_VIVIENDA", "VIVIENDA")  # codigo de producto contra el que se valida el plazo
-
-
-def opex_max_decimals():
-    return int(env("OPEX_EA_MAX_DECIMALS", "4"))  # NO_DEFINIDO D13: 4 decimales segun regla comun de Kora
-
-
-def max_errors():
-    return int(env("MAX_ERRORS_REPORTED", "100"))
+    return env("PRODUCTO_VIVIENDA", "VIVIENDA")  # descripcion del producto (TBL_PRODUCTOS) que el backend envia en @items_json (Producto); el SP valida el plazo contra el
