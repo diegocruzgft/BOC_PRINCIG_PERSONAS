@@ -4,10 +4,13 @@ Devuelve un dict paramType -> repositorio, una entrada por parametro de Vivienda
 import config
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository
+from infrastructure.repositories.in_memory_ftp_rate_home_loan_repository import InMemoryFtpRateHomeLoanRepository
+from infrastructure.repositories.ftp_rate_home_loan_repository import FtpRateHomeLoanRepository
 
 # (repositorio SQL, doble en memoria) de cada parametro; un parametro nuevo se registra anadiendo una linea.
 REPOSITORIES = (
     (OpexHomeLoanRepository, InMemoryOpexHomeLoanRepository),
+    (FtpRateHomeLoanRepository, InMemoryFtpRateHomeLoanRepository),   # VIV_014
 )
 
 

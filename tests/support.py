@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import sys
 
@@ -8,7 +9,7 @@ sys.path.insert(0, os.path.join(ROOT, "backend"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository  # noqa: E402
-from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase  # noqa: E402
+from api.home_loan_params_controller import LOAD_USE_CASES  # noqa: E402
 from xlsx_writer import build_xlsx  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
@@ -28,8 +29,8 @@ def fixture(name):
         return fh.read()
 
 
-def load(repo, data, user="ana.ficticia", name="t.xlsx"):
-    return LoadOpexHomeLoanParamsUseCase(repo).execute(data, name, user)
+def load(repo, data, user="ana.ficticia", name="t.xlsx", param_type="opex_vivienda"):
+    return LOAD_USE_CASES[param_type](repo).execute(data, name, user)
 
 
 def codes(result):
@@ -38,3 +39,8 @@ def codes(result):
 
 def snapshot(repo):
     return repo.get_all({}, 1, 10000)[0]
+
+
+def snapshot_dicts(repo):
+    """Filas de la tabla como dict atributo -> valor (las pruebas de la Ola 2 comparan por nombre de campo)."""
+    return [dataclasses.asdict(r) for r in snapshot(repo)]

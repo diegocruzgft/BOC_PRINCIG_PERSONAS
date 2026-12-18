@@ -3,6 +3,7 @@ los repositorios (vista, SP, auditoria, columnas fisicas) existen en el SQL. Sin
 import glob
 import os
 import re
+import sys
 import unittest
 
 import support as s
@@ -45,6 +46,14 @@ class SqlNamesTest(unittest.TestCase):
                 self.assertIn(col, sql, (repo.PARAM_TYPE, col))
             for obj in (repo.SP_MERGE, repo.SP_REJECT):
                 self.assertLessEqual(len(obj.split(".")[1]), 30, obj)
+
+    def test_sql_de_la_ola_2_esta_al_dia_con_el_codigo(self):
+        """El SQL de db/sql (10, 21-26, 98) es el que genera tools/generar_sql.py desde las clases del backend: no se desalinean."""
+        sys.path.insert(0, os.path.join(s.ROOT, "tools"))
+        import generar_sql
+        for name, text in generar_sql.generate().items():
+            with open(os.path.join(SQL_DIR, name), encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), text, name)
 
     def test_sp_marcados_por_alinear(self):
         for f in sorted(os.listdir(SQL_DIR)):

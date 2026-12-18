@@ -326,15 +326,22 @@ def write(name, text):
     print("escrito db/sql/" + name)
 
 
-def main():
+def generate():
+    """-> {nombre de archivo: texto} de todo el SQL generado de la Ola 2."""
     ss = specs()
-    write("10_tablas_apoyo_ola2.sql", tabla_apoyo())
+    out = {"10_tablas_apoyo_ola2.sql": tabla_apoyo()}
     for s in ss:
         text = "-- %s %s (Ola 2, SF-216). GENERADO por tools/generar_sql.py desde las clases del backend; no editar a mano.\n" % (s.hu, s.title)
         text += "-- Tipo de parametro NUEVO (misma decision que el piloto VIV_018; pendiente de confirmar por las personas). Sin ejecutar.\n"
         text += "\n".join([tabla(s), vista(s), auditoria(s), sp_merge(s)] + ([sp_update(s)] if s.editable else []))
-        write("%d_%s.sql" % (FILE_NUMBER[s.hu], s.hu.lower()), text)
-    write("98_reiniciar_ola2.sql", reinicio(ss))
+        out["%d_%s.sql" % (FILE_NUMBER[s.hu], s.hu.lower())] = text
+    out["98_reiniciar_ola2.sql"] = reinicio(ss)
+    return out
+
+
+def main():
+    for name, text in generate().items():
+        write(name, text)
 
 
 if __name__ == "__main__":

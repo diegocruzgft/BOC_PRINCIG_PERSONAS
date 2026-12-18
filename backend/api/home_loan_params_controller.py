@@ -12,6 +12,9 @@ from email import policy
 
 import config
 from application.use_cases.get_home_loan_param_audit_use_case import GetHomeLoanParamAuditUseCase
+from application.use_cases.get_ftp_rate_home_loan_params_use_case import GetFtpRateHomeLoanParamsUseCase
+from application.use_cases.load_ftp_rate_home_loan_params_use_case import LoadFtpRateHomeLoanParamsUseCase
+from application.use_cases.update_ftp_rate_home_loan_param_use_case import UpdateFtpRateHomeLoanParamUseCase
 from application.use_cases.get_opex_home_loan_params_use_case import GetOpexHomeLoanParamsUseCase
 from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase
 from domain.exceptions import InvalidRequest
@@ -20,7 +23,8 @@ from domain.exceptions import InvalidRequest
 # (param_types_registry.py). Un parametro nuevo se registra anadiendo una linea aqui y en dependencies.py.
 PARAM_USE_CASES = (
     # (cargue, consulta, edicion manual o None)
-    (LoadOpexHomeLoanParamsUseCase, GetOpexHomeLoanParamsUseCase, None),
+    (LoadOpexHomeLoanParamsUseCase, GetOpexHomeLoanParamsUseCase, None),   # VIV_018
+    (LoadFtpRateHomeLoanParamsUseCase, GetFtpRateHomeLoanParamsUseCase, UpdateFtpRateHomeLoanParamUseCase),   # VIV_014
 )
 LOAD_USE_CASES = {load.PARAM_TYPE: load for load, _, _ in PARAM_USE_CASES}
 GET_USE_CASES = {load.PARAM_TYPE: get for load, get, _ in PARAM_USE_CASES}
