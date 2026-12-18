@@ -17,11 +17,11 @@ Entre casos, use «Reiniciar sandbox» si necesita partir de vacío. Formato de 
 | 9 | Reemplazo total (CA5) | Tras el caso 1, cargar el del caso 6 | La grilla pasa de 36 a 5 registros; usuario/fecha cambian |
 | 10 | Solo consulta (CA6) | Revisar la pantalla; `curl -X DELETE http://127.0.0.1:8077/api/get-params` | No hay botones de editar/borrar; el servidor responde 501 |
 | 11 | Auditoría | `curl "http://127.0.0.1:8077/api/get-audit?paramType=opex_vivienda"` | Un registro por cargue (EXITOSO/RECHAZADO), el más reciente primero |
-| 12 | Catálogo contra repositorio | Excel con segmento `NO_EXISTE` | Rechazado «no existe en SEGMENTOS» (catálogo leído del repositorio, no de lista fija) |
+| 12 | Catálogo contra repositorio | Excel con segmento `NO_EXISTE` | Rechazado «no existe en SEGMENTOS» (mensaje sin cambio; tabla física `TBL_SEGMENTOS`; catálogo leído del repositorio, no de lista fija) |
 
 ## Pruebas que requieren al banco (no se pueden hacer aquí)
-Ejecutar `db/sql/*.sql` en SQL Server y probar `SP_MERGE_OPEX_VIVIENDA` (ver `CAMBIOS_POR_CAPA.md`); correr
+Ejecutar `db/sql/*.sql` en SQL Server y probar `ADMMPP_PR.SP_MERGE_VIV_TASAS_OPEX` (ver `CAMBIOS_POR_CAPA.md`); correr
 `function_app.py` con Azure Functions Core Tools (`SANDBOX_REPOSITORY=sql`); compilar la entrada Angular en el módulo real;
 autenticación/roles reales; archivos de más de 20.000 filas (Blob); volúmenes.
 
-Pruebas automáticas: `python3 -m unittest discover -s tests -v` (34 pruebas).
+Pruebas automáticas: `PYTHONPATH=backend python3 -m unittest discover -s tests -v` (34 pruebas).

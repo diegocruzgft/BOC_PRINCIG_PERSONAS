@@ -2,7 +2,10 @@
 
 **Pregunta de la petición:** ¿tipo de parámetro nuevo (recomendado) o adaptar el existente?
 **Elegido en el sandbox (Juicio de la fábrica, confianza media): tipo nuevo `opex_vivienda`** con su `CONFIG_JSON_OPEX_VIVIENDA`,
-`TBL_OPEX_VIVIENDA`, `VW_OPEX_VIVIENDA` y `SP_MERGE_OPEX_VIVIENDA`. No se tocó nada de Libre Inversión.
+`ADMMPP.TBL_VIV_TASAS_OPEX`, `ADMMPP_PR.VW_VIV_TASAS_OPEX` y `ADMMPP_PR.SP_MERGE_VIV_TASAS_OPEX`, y capas propias: entidad `OpexHomeLoan` (`domain/entities/parameters_home_loan/opex_home_loan.py`), `OpexHomeLoanRepository` y `LoadOpexHomeLoanParamsUseCase`. No se tocó nada de Libre Inversión.
+
+## Regla de reutilización aplicada (estándares MPP)
+Se reutiliza o extiende por nombre un componente real (`domain/entities/opex.py`, `infrastructure/repositories/opex_repository.py`, `load_opex_params_use_case.py`) SOLO si el parámetro usa la misma tabla y la misma llave. OPEX Vivienda no cumple: tabla propia `TBL_VIV_*` (módulo VIV), llave de 4 campos (Línea y Plazo, ausentes en LI) y reemplazo total que no debe borrar datos de LI. Por eso se crea entidad, repositorio y caso de uso propios con el sufijo `HomeLoan`, en la carpeta `parameters_home_loan` donde aplica. Lo reutilizable por nombre en el real (`generic_bulk_repository.py`, `file_load_control_repository.py`) se documenta como cambio a aplicar en `CAMBIOS_POR_CAPA.md`. Extender `Opex` con `linea`/`plazo` opcionales habría mezclado dos tablas y dos llaves en una entidad.
 
 ## Qué respalda Kora
 - `opex` de LI: `products:[LIBRE_INVERSION]`, `CONFIG_JSON_OPEX = {VALID_COLUMNS:[SEGMENTO OPEX, MONTO RANGO INFERIOR, OPEX NUEVA OPERACIÓN]}`, caso de uso `load_*_use_case.py`, `SP_MERGE_TASAS_OPEX`, vista `VW_TASAS_OPEX` [molde_parametro_pricing; mpp_sql_dbpricing > main].
