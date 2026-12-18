@@ -5,7 +5,7 @@ sin reglas de negocio ni SQL. Cada funcion devuelve (status_http, dict_json). So
 Las rutas son las MISMAS del real (get-params, load-params, get-audit): en el real son entradas en el despacho por paramType existente
 (ver docs/CAMBIOS_POR_CAPA.md); aqui un runner propio (local_runner_ola4.py) las sirve sin chocar con las del piloto."""
 import config
-from api.opex_home_loan_controller import parse_upload  # misma logica de multipart / JSON base64 del piloto
+from api.viv_opex_controller import parse_upload  # misma logica de multipart / JSON base64 del piloto
 from application.use_cases.get_audit_use_case import GetAuditUseCase
 from application.use_cases.get_commercial_plant_use_case import GetCommercialPlantUseCase
 from application.use_cases.get_special_segments_use_case import GetSpecialSegmentsUseCase

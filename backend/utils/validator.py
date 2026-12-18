@@ -5,6 +5,6 @@ entidades de cargue: validate_non_empty. En el real se reutiliza el existente y 
 class Validator:
     @staticmethod
     def validate_non_empty(value) -> None:
-        """Lanza ValueError si el valor es None o un texto vacio (solo espacios)."""
-        if value is None or str(value).strip() == "":
+        """Lanza ValueError si el valor es None, un texto vacio (solo espacios) o NaN de pandas (celda vacia de Excel)."""
+        if value is None or str(value).strip() == "" or str(value).strip().lower() == "nan":
             raise ValueError("El valor es obligatorio.")

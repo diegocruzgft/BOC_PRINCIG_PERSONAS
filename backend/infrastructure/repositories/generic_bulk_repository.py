@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 from domain.entities.parameters_administration.sp_load_result import SpLoadResult
 from domain.exceptions import RepositoryError
+from utils.errors import AppError
 from infrastructure import database
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?")
@@ -32,6 +33,11 @@ class SandboxDb:
 
 class GenericBulkRepository:
     def __init__(self, connect=None):
+        # VIV_018 (plantilla v1): `connect` puede ser un objeto db con fetch_all y execute_sp (SqlServerDb o su doble en memoria);
+        # entonces bulk_execute_sp usa la ruta de la plantilla (fila en tupla, suma de afectados y AppError si ok = 0). TO_114/TO_116: conexion pyodbc.
+        if hasattr(connect, "execute_sp"):
+            self.db, self._connect = connect, None
+            return
         self._connect = connect or database.connect
         self.db = SandboxDb(self._connect)
 
@@ -54,6 +60,8 @@ class GenericBulkRepository:
 
     def bulk_execute_sp(self, procedure_name: str, items: List[Dict[str, Any]], batch_size: int, parameter_name: str,
                         max_payload_bytes: int, min_batch_size: int, extra_params: Optional[Dict[str, Any]] = None) -> SpLoadResult:
+        if hasattr(self.db, "execute_sp"):
+            return self._bulk_execute_db(procedure_name, items, batch_size, parameter_name, max_payload_bytes, min_batch_size, extra_params)
         extra = extra_params or {}
         if not _IDENTIFIER.fullmatch(procedure_name) or not all(_IDENTIFIER.fullmatch(k) for k in [parameter_name, *extra]):
             raise RepositoryError("Nombre de procedimiento o parametro no valido.")
@@ -67,6 +75,32 @@ class GenericBulkRepository:
                 return SpLoadResult(False, row[1])
             total = [t + (v or 0) for t, v in zip(total, row[2:5])]
         return SpLoadResult(True, None, *total)
+
+    def _bulk_execute_db(self, procedure_name, items, batch_size, parameter_name, max_payload_bytes, min_batch_size, extra_params):
+        """Ruta de la plantilla (VIV_018): lotes por `db.execute_sp`; devuelve la suma de `afectados`; si el SP responde ok = 0 lanza AppError con su message.
+        extra_params viaja en el primer lote; en los siguientes `truncate` pasa a 0."""
+        extra = dict(extra_params or {})
+        if not _IDENTIFIER.fullmatch(procedure_name) or not _IDENTIFIER.fullmatch(parameter_name):
+            raise ValueError("Nombre de procedimiento o parámetro no válido.")
+        affected, position, first = 0, 0, True
+        while position < len(items):
+            size = max(1, batch_size)
+            payload = json.dumps(items[position:position + size], ensure_ascii=False)
+            while len(payload.encode("utf-8")) > max_payload_bytes and size > max(1, min_batch_size):
+                size = max(max(1, min_batch_size), size // 2)
+                payload = json.dumps(items[position:position + size], ensure_ascii=False)
+            params = {parameter_name: payload, **extra}
+            if not first and "truncate" in params:
+                params["truncate"] = 0
+            row = self.db.execute_sp(procedure_name, params)
+            if not row or not row[0]:
+                message = row[1] if row and len(row) > 1 else None
+                raise AppError(message=message or "El procedimiento rechazó la carga.", code="VALIDATION_ERROR",
+                               details={"source": "stored_procedure", "procedure": procedure_name})
+            affected += int(row[4] or 0)
+            position += size
+            first = False
+        return affected
 
     def get_columns_excel(self, str_id: str) -> List[str]:
         """Encabezados del Excel de un cargue: ADMMPP.TBL_CONF_GRID.COLUMNS_EXCEL (arreglo JSON), buscado por STR_ID (sin mayusculas ni espacios)."""

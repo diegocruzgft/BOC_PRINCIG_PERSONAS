@@ -7,8 +7,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository  # noqa: E402
-from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase  # noqa: E402
+try:  # sin pandas instalado se usa el doble de pruebas (con pandas real no se toca)
+    import pandas  # noqa: F401
+except ImportError:
+    import pandas_double
+    pandas_double.install()
+
+from api import viv_opex_controller as controller  # noqa: E402
+from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository  # noqa: E402
 from xlsx_writer import build_xlsx  # noqa: E402
 
 COLS = ["Segmento", "Línea", "Rango_plazo_inferior", "Rango_monto_inferior", "OPEX_EA"]
@@ -28,8 +34,18 @@ def fixture(name):
         return fh.read()
 
 
+class Outcome:
+    """Resultado de load-params (controlador -> LoadVivOpexUseCase): status HTTP, ok, errors [{codigo, mensaje, fila, columna}], loaded."""
+
+    def __init__(self, status, body):
+        self.status, self.body = status, body
+        self.ok = status == 200
+        self.loaded = body.get("registros_cargados", 0)
+        self.errors = body.get("errores") or ([{"codigo": body.get("codigo"), "mensaje": body.get("error"), "fila": None, "columna": None}] if "error" in body else [])
+
+
 def load(repo, data, user="ana.ficticia", name="t.xlsx"):
-    return LoadOpexHomeLoanParamsUseCase(repo).execute(data, name, user)
+    return Outcome(*controller.load_params(repo, {"paramType": "opex_vivienda"}, {"x-usuario": user}, data))
 
 
 def codes(result):
