@@ -9,8 +9,7 @@ import urllib.request
 from unittest import mock
 
 import support_ola4 as s
-from mpp_ola4.adapters.in_memory import InMemoryOla4Repository
-from mpp_ola4.query_use_cases import GetSpecialSegmentsUseCase
+from domain.exceptions import InvalidRequest
 import local_runner_ola4
 
 PT = "special_segments"
@@ -18,7 +17,7 @@ PT = "special_segments"
 
 class LoadTest(unittest.TestCase):
     def setUp(self):
-        self.repo = InMemoryOla4Repository()
+        self.repo = s.make_repos()
 
     def load(self, rows, **kw):
         return s.load(self.repo, PT, s.xlsx(rows, s.SSE_COLS), **kw)
@@ -27,7 +26,7 @@ class LoadTest(unittest.TestCase):
         r = self.load([s.sse_row(), s.sse_row(d="DESTINO_FICTICIO_2")], user="ana.ficticia")
         self.assertTrue(r.ok, r.errors)
         self.assertEqual((r.loaded, r.replaced), (2, 0))
-        self.assertEqual(self.repo.get_last_load(PT)["usuario"], "ana.ficticia")
+        self.assertEqual(self.repo["file_load_control"].get_last_load(PT).usuario, "ana.ficticia")
 
     def test_criterio2_cada_cargue_borra_todo_lo_anterior(self):
         self.load([s.sse_row(), s.sse_row(d="DESTINO_FICTICIO_2"), s.sse_row(d="DESTINO_FICTICIO_3")])
@@ -35,7 +34,7 @@ class LoadTest(unittest.TestCase):
         self.assertTrue(r.ok)
         self.assertEqual(r.replaced, 3)
         self.assertEqual([x["segmento"] for x in s.snapshot(self.repo, PT)], ["SEG_FICTICIO_B"])
-        self.assertEqual(self.repo.get_last_load(PT)["usuario"], "beto.ficticio")
+        self.assertEqual(self.repo["file_load_control"].get_last_load(PT).usuario, "beto.ficticio")
 
     def test_cargue_fallido_no_borra_nada(self):
         self.load([s.sse_row(), s.sse_row(d="DESTINO_FICTICIO_2")])
@@ -47,7 +46,7 @@ class LoadTest(unittest.TestCase):
     def test_caida_a_mitad_del_cargue_no_deja_cambios(self):
         self.load([s.sse_row()])
         before = s.snapshot(self.repo, PT)
-        self.repo.fail_on_replace = True
+        self.repo[PT].fail_on_replace = True
         r = self.load([s.sse_row(sg="SEG_FICTICIO_C")])
         self.assertEqual(s.codes(r), ["ERROR_REPOSITORIO"])
         self.assertEqual(s.snapshot(self.repo, PT), before)
@@ -69,7 +68,7 @@ class LoadTest(unittest.TestCase):
         self.assertTrue(r.ok, r.errors)
 
     def test_catalogo_se_lee_del_repositorio(self):
-        self.repo.catalogs["destinations_catalog"].append("DESTINO_NUEVO")
+        self.repo[PT].catalogs.destinos.append("DESTINO_NUEVO")
         self.assertTrue(self.load([s.sse_row(d="DESTINO_NUEVO")]).ok)
 
     def test_campo_obligatorio_y_bandera(self):
@@ -95,12 +94,12 @@ class LoadTest(unittest.TestCase):
 
 class GridTest(unittest.TestCase):
     def setUp(self):
-        self.repo = InMemoryOla4Repository()
+        self.repo = s.make_repos()
         r = s.load(self.repo, PT, s.fixture("tasas_segmentos_especiales_valido.xlsx"))
         self.assertTrue(r.ok, r.errors)
 
     def get(self, **q):
-        return GetSpecialSegmentsUseCase(self.repo).execute(q)
+        return s.get_params(self.repo, PT, **q)
 
     def test_10_por_pagina(self):
         self.assertEqual([len(self.get(page=p)["items"]) for p in (1, 2, 3)], [10, 10, 4])
@@ -108,7 +107,7 @@ class GridTest(unittest.TestCase):
         self.assertEqual(self.get()["nombre"], "Tasas segmentos especiales")
 
     def test_orden_ascendente_por_los_5_campos(self):
-        rows = self.repo.query(PT, {}, 1, 100)[0]
+        rows = s.snapshot(self.repo, PT)
         keys = [tuple(r[f].casefold() for f in ("segmento_especial", "segmento", "destino", "seguro_cuota_protegida", "seguro_vive_la_vida")) for r in rows]
         self.assertEqual(keys, sorted(keys))
         self.assertEqual(rows[0]["segmento_especial"], "SEG_ESPECIAL_FICTICIO_1")
@@ -124,7 +123,6 @@ class GridTest(unittest.TestCase):
 
     def test_filtro_sin_resultados_y_pagina_invalida(self):
         self.assertEqual(self.get(segmento="zzz")["items"], [])
-        from mpp_ola4.query_use_cases import InvalidRequest
         with self.assertRaises(InvalidRequest):
             self.get(page="0")
 
@@ -134,7 +132,7 @@ class GridTest(unittest.TestCase):
 
 class FixturesTest(unittest.TestCase):
     def run_file(self, name):
-        return s.load(InMemoryOla4Repository(), PT, s.fixture(name))
+        return s.load(s.make_repos(), PT, s.fixture(name))
 
     def test_valido(self):
         self.assertEqual(self.run_file("tasas_segmentos_especiales_valido.xlsx").loaded, 24)
@@ -150,7 +148,7 @@ class FixturesTest(unittest.TestCase):
 class HttpTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = local_runner_ola4.serve(InMemoryOla4Repository(), port=0)
+        cls.srv = local_runner_ola4.serve(s.make_repos(), port=0)
         cls.base = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
