@@ -8,7 +8,7 @@ se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`)
 ## Supuestos comunes a toda la Ola 2
 | ID | Supuesto | Dónde está |
 | --- | --- | --- |
-| S0 | Mensaje de duplicado: `El registro que intenta cargar ya existe para la llave <valores de la llave separados por " - ">` | constante `DUP_MESSAGE` (`domain.py`); SQL generado |
+| S0 | Mensaje de duplicado (corrección SF-216): SP nuevos (019, 021, 022) formato S0 v2 `El registro que intenta cargar ya existe para la llave <Campo>=<valor>, ...` (CONCAT, primer duplicado, igual en archivo y contra la tabla). SP reales sin modificar: VIV_014 `...para el producto <producto>`; VIV_015 S0 v2; VIV_016 mensajes fijos (archivo / tabla) | `sp_spec.py`, SQL generado, pruebas |
 | Ola 2-A | Cada cargue exitoso **reemplaza todo** el parámetro de Vivienda; duplicados validados **solo dentro del archivo** | `replace_all` (adaptadores), `SP_MERGE_*` |
 | Ola 2-B | Porcentajes como **decimal (fracción) con 4 decimales**: `0.125` = 12,5 %. Se acepta la celda numérica `0.125` (así guarda Excel un 12,5 %), el texto `0.125` y el texto `12.5%`. Un número sin `%` fuera del rango se **rechaza** (no se reinterpreta como puntos). Decimales sobrantes: se **rechazan** (única excepción, VIV_019: se **redondean** porque su HU dice «redondeo a 4 decimales») | `parse_pct` (`domain.py`), `PCT_MAX_DECIMALS` |
 | Ola 2-C | VIV_021 (Cumplimiento_RO, va con la RO) y VIV_022 (Ajuste_Cumplimiento_RO) son **parámetros distintos** | entidades, repositorios y casos de uso distintos |
@@ -26,7 +26,7 @@ se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`)
 ## VIV_016 CoR por PI Vivienda
 | ID | Supuesto aplicado | Dónde |
 |---|---|---|
-| S0 / S016-1 | XXX = los 6 campos de la llave (Segmento - Línea - Rango_monto_inferior - Rango_PI_inferior - Subrogación - Estado_garantía), separados por « - »; Subrogación se muestra Sí/No y PI como decimal (`0.1`) | `DUP_MESSAGE`, `key_text` |
+| S0 / S016-1 | VIV_016 ya existe en el banco: se refleja su SP real (mensaje fijo por Segmento, Línea, Rango monto, Rango PI, Subrogación y Estado garantía; contra la tabla `Uno o más registros ya existen para la llave funcional definida.`) | réplica `29_...` |
 | S016-2 | La etiqueta «1NA» del sprint no afecta la construcción | — |
 | S016-3 | `Rango_PI_inferior` y `COR_PI_EA` con 4 decimales, decimal de 0 a 1 | `kind='pct'`, rango 0 a 1 |
 | CA5 | Orden: Segmento, Línea, Monto (numérico), PI (numérico), Subrogación (Sí→No), Estado garantía (Nuevo→Usada; se ordena alfabéticamente, que coincide con Nuevo antes de Usada) | `ParamSpec.sort`; SQL `SUBROGACION DESC` |
@@ -39,7 +39,7 @@ Preguntas abiertas VIV_016: **Q-O2-1** (fracción frente a puntos). **Q-016-1**:
 ## VIV_015 CoR por Score Vivienda
 | ID | Supuesto aplicado | Dónde |
 |---|---|---|
-| S0 | Duplicado con los 7 campos de la llave de CA2 (Segmento - Línea - Rango_plazo_inferior - Rango_monto_inferior - Rango_score_inferior - Subrogación - Estado_garantía) | `key_text` |
+| S0 | VIV_015 ya existe en el banco: S0 v2 con las etiquetas del SP real (Segmento, Línea, Plazo, Monto, Score, Subrogación, Estado) | réplica `28_...` |
 | S015-1 | Orden de la **tabla de ordenamiento**: Segmento, Línea, Rango_monto_inferior, Rango_score_inferior, Subrogación (Sí→No), Estado_garantía (Nuevo→Usada); Rango_plazo_inferior como último criterio; se descarta el orden de CA4 | `ParamSpec.sort`; SQL `ORDER BY` |
 | S015-2 | `COR_Score_EA` es tasa efectiva anual, decimal de 0 a 1 (0 % a 100 %) con 4 decimales | `kind='pct'` |
 | S015-3 | Sin validación de coherencia ni solapamiento de rangos; solo la llave única (como `cor` de LI) | prueba `test_s015_3_...` |
@@ -53,7 +53,7 @@ Preguntas abiertas VIV_015: **Q-O2-1** (fracción o puntos). **Q-015-1**: la inc
 ## VIV_019 Otros ingresos y egresos
 | ID | Supuesto aplicado | Dónde |
 |---|---|---|
-| S0 | Duplicado con Segmento - Línea - Rango_plazo_inferior - Rango_monto_inferior | `key_text` |
+| S0 | S0 v2 con Segmento, Línea, Rango plazo inferior, Rango monto inferior | `sp_spec.py` |
 | S019-1 | El cargue hace **reemplazo total** del parámetro de Vivienda (se descarta «por producto»: el archivo no trae campo Producto) | `replace_all`, SP |
 | S019-2 | Duplicados validados **solo dentro del archivo** (no «contra lo ya cargado», porque el archivo reemplaza todo) | prueba `test_s019_2_...` |
 | S019-3 | El valor se guarda con su signo tal como viene (-100 % a 100 %, 4 decimales); si es ingreso o egreso lo interpreta el cálculo | `kind='pct'`, rango -1..1 |
@@ -67,7 +67,7 @@ Preguntas abiertas VIV_019: **Q-O2-1** (fracción o puntos). **Q-019-1**: el red
 ## VIV_021 RO Vivienda
 | ID | Supuesto aplicado | Dónde |
 |---|---|---|
-| S0 | Duplicado con los 9 campos de la llave (Segmento - Línea - Destino - Tipo tasa - Rango_score_inferior - Rango_monto_inferior - Rango_plazo_inferior - Clúster - Rango_clúster) | `key_text` |
+| S0 | S0 v2 con los 9 campos de la llave | `sp_spec.py` |
 | S021-1 | **Cumplimiento_RO (esta HU) y Ajuste_Cumplimiento_RO (VIV_022) son parámetros distintos.** Cumplimiento_RO viaja junto con la RO (como `ctp` de LI); el ajuste es VIV_022 (como `actp`) | `TargetProfitabilityHomeLoan` sin columna de ajuste; prueba `test_s021_1_...` |
 | S021-2 | **Reemplazo total** del parámetro de Vivienda en cada cargue (se descarta «por producto»: no hay campo Producto) | `replace_all`, SP |
 | S021-3 | Sin validación de coherencia entre rangos; solo la llave única (como LI) | prueba `test_s021_3_...` |
@@ -81,7 +81,7 @@ Preguntas abiertas VIV_021: **Q-O2-1** (fracción o puntos), **Q-O2-2** (encabez
 ## VIV_014 Factor Ajuste FTP
 | ID | Supuesto aplicado | Dónde |
 |---|---|---|
-| S0 / S014-1 | El mensaje de duplicado es `El registro que intenta cargar ya existe para la llave <Producto> - <Tipo Tasa> - <Plazo>` (**no** el literal de CA2 «…para el producto XXX») | `DUP_MESSAGE` |
+| S0 / S014-1 | VIV_014 ya existe en el banco: SP real sin modificar, mensaje `El registro que intenta cargar ya existe para el producto <producto>` | réplica `27_...` |
 | S014-2 | La edición manual solo **actualiza** registros existentes; no se crean ni eliminan registros a mano. Solo se edita el valor `Factor Ajuste FTP`; la llave (Producto, Tipo Tasa, Plazo) identifica el registro y no se edita | `ParamSpec.editable`, `UpdateParamUseCase`, `PUT update-param` |
 | S014-3 | Un nuevo cargue Excel reemplaza toda la información, **incluidas las ediciones manuales**; la auditoría conserva el historial (cargues y ediciones con valor anterior y nuevo) | `replace_all`, auditoría `EDICION` |
 | CA1 | La «última actualización exitosa» incluye las ediciones manuales (usuario, fecha y hora de la última, sea cargue o edición) | `get_last_load` |
@@ -92,3 +92,11 @@ Preguntas abiertas VIV_021: **Q-O2-1** (fracción o puntos), **Q-O2-2** (encabez
 | Construcción | Parámetro nuevo (`viewType 'table'`, `supportsFileUpload true`, `editButton true`; molde `ftp`) | snippet |
 
 Preguntas abiertas VIV_014: **Q-O2-1** (fracción o puntos). **Q-014-1**: ¿el administrador puede editar también la llave (Producto, Tipo Tasa, Plazo) o solo el factor? Se asumió solo el factor (editar la llave equivale a crear o mover registros, lo que S014-2 descarta). **Q-014-2**: CA2 pide el literal «…ya existe para el producto XXX»: se aplicó S0 (con la llave completa); falta confirmar con el negocio. **Q-014-3**: ¿cuál es el rol que puede editar? (sin autenticación en el sandbox; el real depende de APIM, gap T2). **Q-014-4**: la edición manual no verifica que haya habido un cargue previo; solo exige que el registro exista.
+
+## Supuestos de la alineación al SP real (SF-216)
+- Nombres de columnas de las vistas de VIV_015/016 (estilo camelCase de VIV_014: strSegmento, strLinea, numRangoPlazoInferior, ..., numCostoRiesgoEa, numCostoRiesgoPiEa) y esquema `ADMMPP`: no están en la referencia.
+- Columna de porcentaje de la vista de VIV_014: `numFactorAjusteFtp`; propiedades JSON de los SP reales de 015/016: PascalCase por analogía.
+- Columnas id de `TBL_TIPO_TASA_GEN` (`NUM_ID_TIPO_TASA`), `TBL_VIV_ESTADOS_GARANTIAS` (`NUM_ID_ESTADO_GARANTIA`, `STR_DESCRIPCION`) y la de enlace de `TBL_PRODUCTO_PLAZOS` (`NUM_ID_PRODUCTO`).
+- Mensajes de pasos distintos al duplicado en los SP reales de 015/016: los del patrón. Nombres de llave única y PK de las réplicas.
+- Los porcentajes del Excel en fracción (0.125) viajan como `12.5%` porque el SP divide entre 100; los booleanos viajan como true/false o el texto original.
+- El SP acepta coma decimal (`0,5`), antes rechazada por el caso de uso; el SP real de VIV_014 no limita decimales.

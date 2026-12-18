@@ -14,7 +14,7 @@ cada parámetro tiene su propia entidad, repositorio y casos de uso, que heredan
 | Use Case | `load_<entidad>_params_use_case.py` (columnas y reglas de valor declarativas con `HomeLoanParamColumn`), `get_<entidad>_params_use_case.py`, `update_ftp_rate_home_loan_param_use_case.py` (solo VIV_014); bases `load_/get_/update_home_loan_param(s)_use_case.py` y `get_home_loan_param_audit_use_case.py` | `load_*_use_case.py`, `get_*_use_case.py` reales | **VERIFICADO** |
 | Repository | `<entidad>_home_loan_repository.py` (tabla, vista, SP, catálogos, columna -> atributo); base `home_loan_param_repository.py` (pyodbc, consultas parametrizadas, sin reglas de negocio); doble `in_memory_*` | `*_repository.py` reales | En memoria **VERIFICADO**; SQL **ESCRITO, NO EJECUTADO** |
 | Domain | `<entidad>_home_loan.py` (`@dataclass`, atributos snake_case), `home_loan_param_audit.py`, `home_loan_catalogs.py` | `domain/entities/` | **VERIFICADO** |
-| SQL | `tools/generar_sql.py` lee las clases y genera `10_tablas_apoyo_ola2.sql`, `21..26_viv_0xx.sql` y `98_reiniciar_ola2.sql`; `tools/nombres_mpp.py` aplica la regla de 30 caracteres | `ADMMPP.TBL_*`, `ADMMPP_PR.VW_*`, `ADMMPP_PR.SP_*` | **ESCRITO, NO EJECUTADO**; una prueba exige que db/sql coincida con el generador y que ningun nombre pase de 30 |
+| SQL | `tools/generar_sql.py` lee las clases y genera `10_tablas_apoyo_ola2.sql`, `21_/24_/25_viv_0xx.sql` (nuevos), `20_` y `27_..29_replica_real_*.sql` (réplicas) y `30_propuesta_*.sql` y `98_reiniciar_ola2.sql`; `tools/nombres_mpp.py` aplica la regla de 30 caracteres | `ADMMPP.TBL_*`, `ADMMPP_PR.VW_*`, `ADMMPP_PR.SP_*` | **ESCRITO, NO EJECUTADO**; una prueba exige que db/sql coincida con el generador y que ningun nombre pase de 30 |
 | Front | `tools/generar_snippet_front.py` genera el snippet `ParameterDefinition` de cada HU; la pantalla `front/sandbox` es genérica (`GET /sandbox/meta`) | `parameter-definitions.config.ts` | Snippets **NO COMPILADOS** |
 | Pruebas | `tests/param_suite.py` (suite común) + un `test_viv_0xx_*.py` por HU + `test_sql_names.py` | — | **VERIFICADO** |
 
@@ -24,18 +24,28 @@ Regla de reutilización (la misma para las 6): se reutiliza/extiende el componen
 Cambiar un supuesto (columna, rango, orden, nombre): editar la clase del repositorio/caso de uso y correr
 `python3 tools/generar_sql.py && python3 tools/generar_snippet_front.py && python3 tests/fixtures/generate_fixtures.py`.
 
-### Nombres SQL (todos <= 30 caracteres, verificado por `tests/test_sql_names.py`)
-| HU | Tabla | Vista (ADMMPP_PR) | SP merge | SP rechazo | Auditoría |
-| --- | --- | --- | --- | --- | --- |
-| VIV_014 | TBL_VIV_FACTOR_AJUSTE_FTP | VW_VIV_FACTOR_AJUSTE_FTP | SP_MERGE_VIV_FACTOR_AJUSTE_FTP (referencia) + SP_CRUD_VIV_FACTOR_AJUSTE_FTP | SP_RCHZ_VIV_FACTOR_AJUSTE_FTP | TBL_VIV_AUD_FACTOR_AJUSTE_FTP |
-| VIV_022 | TBL_VIV_AJU_CUMPLMNT_RO | VW_VIV_AJU_CUMPLMNT_RO | SP_MERGE_VIV_AJU_CUMPLMNT_RO | SP_RCHZ_VIV_AJU_CUMPLMNT_RO | TBL_VIV_AUD_AJU_CUMPLMNT_RO |
-| VIV_016 | TBL_VIV_COR_PI | VW_VIV_COR_PI | SP_MERGE_VIV_COR_PI | SP_MERGE_VIV_RECHAZ_COR_PI | TBL_VIV_AUDITORIA_COR_PI |
-| VIV_015 | TBL_VIV_COR_SCORE | VW_VIV_COR_SCORE | SP_MERGE_VIV_COR_SCORE | SP_MERGE_VIV_RECHAZ_COR_SCORE | TBL_VIV_AUDITORIA_COR_SCORE |
-| VIV_019 | TBL_VIV_OTROS_ING_EGR | VW_VIV_OTROS_ING_EGR | SP_MERGE_VIV_OTROS_ING_EGR | SP_RCHZ_VIV_OTROS_ING_EGR | TBL_VIV_AUD_OTROS_ING_EGR |
-| VIV_021 | TBL_VIV_RENTAB_OBJ (rentabilidad objetivo + cumplimiento RO en una tabla) | VW_VIV_RENTAB_OBJ | SP_MERGE_VIV_RENTAB_OBJ | SP_MERGE_VIV_RECHAZ_RENTAB_OBJ | TBL_VIV_AUDITORIA_RENTAB_OBJ |
+### Alineación al patrón del SP real (SF-216, requests c61257a2 y 5625b99c)
+Referencia: `SP_MERGE_VIV_FACTOR_AJUSTE_FTP` real (firma `@items_json NVARCHAR(MAX), @truncate BIT = 0`, salida de una fila `ok, message, insertados, actualizados, afectados`,
+validaciones con SELECT + RETURN sin THROW, 14 pasos). No se copia el script del banco: se sigue el patrón documentado. Se retiró toda marca «por alinear».
+| HU | Estado en el banco | Qué hay en el repositorio | Mensaje de duplicado aplicado |
+| --- | --- | --- | --- |
+| VIV_014 | **YA EXISTE** (`TBL_VIV_FACTOR_AJUSTE_FTP`, `ADMMPP.VW_VIV_FACTOR_AJUSTE_FTP`, `SP_MERGE_VIV_FACTOR_AJUSTE_FTP`) | Solo réplica para sandbox (`20_replica_real_tablas_vistas.sql`, `27_replica_real_sp_viv_014.sql`), rotulada «réplica del DDL real para sandbox»; backend y front apuntan a los objetos reales | SP real, sin modificar: `El registro que intenta cargar ya existe para el producto <producto>` |
+| VIV_015 | **YA EXISTE** (`TBL_VIV_COSTO_RIESGO`, `ADMMPP.VW_VIV_COSTO_RIESGO`) | Réplica (`28_...`) | SP real, S0 v2: `...llave Segmento=..., Línea=..., Plazo=..., Monto=..., Score=..., Subrogación=..., Estado=...` |
+| VIV_016 | **YA EXISTE** (`TBL_VIV_COSTO_RIESGO_PI`, `ADMMPP.VW_VIV_COSTO_RIESGO_PI`) | Réplica (`29_...`) | SP real: en archivo `El archivo contiene registros duplicados por Segmento, Línea, Rango monto, Rango PI, Subrogación y Estado garantía.`; contra la tabla `Uno o más registros ya existen para la llave funcional definida.` |
+| VIV_019 | Nuevo | `TBL_VIV_OTROS_ING_EGR`, `VW_VIV_OTROS_ING_EGR`, `SP_MERGE_VIV_OTROS_ING_EGR` (14 pasos), auditoría `TBL_VIV_AUD_OTROS_ING_EGR` | S0 v2: `El registro que intenta cargar ya existe para la llave <Campo>=<valor>, ...` (CONCAT sobre el primer duplicado; mismo mensaje en archivo y contra tabla) |
+| VIV_021 | Nuevo | `TBL_VIV_RENTAB_OBJ`, `VW_VIV_RENTAB_OBJ`, `SP_MERGE_VIV_RENTAB_OBJ`, `TBL_VIV_AUDITORIA_RENTAB_OBJ` | S0 v2 |
+| VIV_022 | Nuevo | `TBL_VIV_AJU_CUMPLMNT_RO`, `VW_VIV_AJU_CUMPLMNT_RO`, `SP_MERGE_VIV_AJU_CUMPLMNT_RO`, `TBL_VIV_AUD_AJU_CUMPLMNT_RO` | S0 v2 |
 
-Columnas con prefijo de tipo (STR_, NUM_, DTM_, BLN_); catálogos: `TBL_SEGMENTOS`, `TBL_VIV_LINEAS_CREDITO`, `TBL_VIV_DESTINOS`, `TBL_VIV_TIPOS_TASA`, `TBL_VIV_ESTADOS_GARANTIA`,
-`TBL_PRODUCTOS`, `TBL_CLUSTERS`, `TBL_RANGOS_CLUSTER`, `TBL_VIV_PRODUCTO_PLAZOS`. Todos los SP quedan marcados «por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP» (script real no disponible).
+- Eliminados por existir ya en el banco: `22_viv_016.sql`, `23_viv_015.sql`, `26_viv_014.sql` (tablas, vistas, SP y auditoría nuevos de VIV_014/015/016), SP de rechazo de todos.
+- Auditoría: la escribe el repositorio (`TBL_CONFIG_AUDITORIA_PARAMETROS` es la real, DDL no disponible). Para 014/015/016 el sandbox usa una sola tabla `ADMMPP.TBL_VIV_AUDITORIA_CARGUES` (columna `STR_PARAMETRO`), solo sandbox.
+- Catálogos reales (réplicas con los mismos nombres): `TBL_PRODUCTOS` (`STR_DESCRIPCION`), `TBL_TIPO_TASA_GEN` (`STR_DSCRP_TIPO`), `TBL_PRODUCTO_PLAZOS` (`NUM_PLAZO`, separado por `;`), `TBL_VIV_ESTADOS_GARANTIAS`. Reemplazan a los catálogos inventados `TBL_VIV_TIPOS_TASA`, `TBL_VIV_ESTADOS_GARANTIA`, `TBL_VIV_PRODUCTO_PLAZOS` de la Ola 2.
+- Backend: el repositorio llama al SP con `@items_json`/`@truncate` e interpreta `ok/message` (`merge`); el caso de uso solo valida la estructura del Excel y da formato a las celdas (porcentaje como `12.5%`); tipos, rangos, catálogos y duplicados son del SP. El doble en memoria (`in_memory_sp_merge.py`) reproduce los pasos y los mensajes. El contrato vive en `SP_SPEC` (`sp_spec.py`), del que salen el doble y el SQL generado.
+- Front: sin cambios (usa los atributos de la API). El sandbox muestra el mensaje del SP; ya no hay `fila` en esos errores.
+- Fuera del patrón de carga: `SP_CRUD_VIV_FACTOR_AJUSTE_FTP` (edición de un registro de VIV_014, `30_propuesta_sp_edicion_viv_014.sql`) es una PROPUESTA de SP nuevo (la BD real solo tiene el MERGE para 014); no es carga masiva, por eso no sigue los 14 pasos. VIV_018 (OPEX) se alinea en su propia rama del piloto.
+- No verificable sin SQL Server: que el T-SQL compile y corra; nombres de columnas de las vistas de 015/016, propiedades JSON de sus SP reales y claves/PK de las réplicas (supuestos, ver `SUPUESTOS_OLA2.md`).
+
+### Nombres SQL (todos <= 30 caracteres, verificado por `tests/test_sql_names.py`)
+Ver la tabla anterior. Columnas con prefijo de tipo (STR_, NUM_, DTM_, BLN_); los objetos reales de 014/015/016 conservan sus nombres.
 
 ## VIV_022 Cumplimiento RO Vivienda (`cumplimiento_ro_vivienda`)
 | Capa | Archivo real y cambio | Sandbox | Validación |
@@ -52,8 +62,8 @@ CA3 10 por página; CA4 orden alfabético por los 6 campos y filtros por los mis
 | Capa | Archivo real y cambio | Sandbox | Validación |
 | --- | --- | --- | --- |
 | Front | `parameter-definitions.config.ts`: entrada `COR_PI_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`; catálogos `segments_catalog` y el de estado de garantía/líneas por confirmar) | `front/parameter-definitions.cor-pi-vivienda.snippet.ts` | No compilado |
-| Backend | `CONFIG_JSON_COR_PI_VIVIENDA` (7 columnas), `risk_cost_pi.py` / `corpi_repository.py` reales: añadir Línea, Subrogación y Estado_garantía o usar los propios de Vivienda, `VIEWS_BY_PARAM_TYPE` → `VW_VIV_COR_PI`; porcentaje y booleano ya cubiertos por el motor | `RiskCostPiHomeLoan*` | Verificado en memoria |
-| SQL | `TBL_VIV_COR_PI` (llave de 6 campos con DECIMAL y BIT, CHECK 0..1), `VW_VIV_COR_PI` (`SUBROGACION DESC` = Sí primero), `SP_MERGE_VIV_COR_PI`. Se dejan `SP_MERGE_COSTOS_RIESGO_PI` / `VW_COSTOS_RIESGO_PI` (LI) sin tocar | `db/sql/22_viv_016.sql` | No ejecutado |
+| Backend | `CONFIG_JSON_COR_PI_VIVIENDA` (7 columnas), `risk_cost_pi.py` / `corpi_repository.py` reales: añadir Línea, Subrogación y Estado_garantía o usar los propios de Vivienda, `VIEWS_BY_PARAM_TYPE` → `ADMMPP.VW_VIV_COSTO_RIESGO_PI`; porcentaje y booleano ya cubiertos por el motor | `RiskCostPiHomeLoan*` | Verificado en memoria |
+| SQL | `TBL_VIV_COSTO_RIESGO_PI` (llave de 6 campos con DECIMAL y BIT, CHECK 0..1), `ADMMPP.VW_VIV_COSTO_RIESGO_PI` (`SUBROGACION DESC` = Sí primero), `SP_MERGE real (sin cambios)`. Se dejan `SP_MERGE_COSTOS_RIESGO_PI` / `VW_COSTOS_RIESGO_PI` (LI) sin tocar | `db/sql/20_ y 29_replica_real_*.sql` (réplica) | No ejecutado |
 
 Cobertura de CA: CA1 último cargue; CA2 llave de 6 campos; CA3 mensaje S0 con la llave; CA4 10 por página y filtros por los campos de la llave;
 CA5 orden; CA6 reemplazo total y estructura (ignora columnas extra); CA7 sin edición ni borrado.
@@ -62,8 +72,8 @@ CA5 orden; CA6 reemplazo total y estructura (ignora columnas extra); CA7 sin edi
 | Capa | Archivo real y cambio | Sandbox | Validación |
 | --- | --- | --- | --- |
 | Front | `parameter-definitions.config.ts`: entrada `COR_SCORE_VIVIENDA_DEFINITION` (`table`, `supportsFileUpload`, `readOnly`, 8 `excelColumns`, `sortFields` de S015-1) | `front/parameter-definitions.cor-score-vivienda.snippet.ts` | No compilado |
-| Backend | `CONFIG_JSON_COR_SCORE_VIVIENDA` (8 columnas), `risk_cost.py` / `cor_repository.py` / `load_cor_params_use_case.py` reales: columnas nuevas de Vivienda, `VIEWS_BY_PARAM_TYPE` → `VW_VIV_COR_SCORE` | `RiskCostHomeLoan*` | Verificado en memoria |
-| SQL | `TBL_VIV_COR_SCORE` (llave de 7 campos; CHECK plazo y score 0..1000, monto ≥ 0, CoR 0..1), `VW_VIV_COR_SCORE` (orden S015-1), `SP_MERGE_VIV_COR_SCORE`. `SP_MERGE_COSTOS_RIESGO`/`VW_COSTOS_RIESGO` (LI) quedan intactos | `db/sql/23_viv_015.sql` | No ejecutado |
+| Backend | `CONFIG_JSON_COR_SCORE_VIVIENDA` (8 columnas), `risk_cost.py` / `cor_repository.py` / `load_cor_params_use_case.py` reales: columnas nuevas de Vivienda, `VIEWS_BY_PARAM_TYPE` → `ADMMPP.VW_VIV_COSTO_RIESGO` | `RiskCostHomeLoan*` | Verificado en memoria |
+| SQL | `TBL_VIV_COSTO_RIESGO` (llave de 7 campos; CHECK plazo y score 0..1000, monto ≥ 0, CoR 0..1), `ADMMPP.VW_VIV_COSTO_RIESGO` (orden S015-1), `SP_MERGE real (sin cambios)`. `SP_MERGE_COSTOS_RIESGO`/`VW_COSTOS_RIESGO` (LI) quedan intactos | `db/sql/20_ y 28_replica_real_*.sql` (réplica) | No ejecutado |
 
 ## VIV_019 Otros ingresos y egresos (`otros_ing_egr_vivienda`)
 | Capa | Archivo real y cambio | Sandbox | Validación |
@@ -84,7 +94,7 @@ CA5 orden; CA6 reemplazo total y estructura (ignora columnas extra); CA7 sin edi
 | --- | --- | --- | --- |
 | Front | `parameter-definitions.config.ts`: entrada `FACTOR_AJUSTE_FTP_VIVIENDA_DEFINITION` con `viewType 'table'`, `supportsFileUpload: true`, `editButton: true` (sin `deleteButton`), 4 `excelColumns`; el formulario de edición solo habilita el factor (`isPercentage`, de -100 % a 100 %). Llamada a `updatePersonalParameter` del servicio `personalParameters.service.ts` | `front/parameter-definitions.factor-ajuste-ftp-vivienda.snippet.ts`; pantalla sandbox con botón «Editar» (sintaxis JS comprobada; no abierta en navegador) | No compilado |
 | Backend | `CONFIG_JSON_FACTOR_AJUSTE_FTP_VIVIENDA` (4 columnas) y `ftp_rate.py` / `ftp_rate_repository.py` / `load_ftp_params_use_case.py` reales para el Excel y un caso de uso de edición (solo actualización); ruta `update-param` PUT ya existe en el backend real (`update_param`) | `update_ftp_rate_home_loan_param_use_case.py`, `update_param` del controlador, ruta `update-param`, `FtpRateHomeLoan*` | Caso de uso, endpoint y runner: **verificado**; `function_app.py`: **escrito, no ejecutado** |
-| SQL | `TBL_VIV_FACTOR_AJUSTE_FTP` (llave de 3 campos, CHECK -1..1), `VW_VIV_FACTOR_AJUSTE_FTP`, `SP_MERGE_VIV_FACTOR_AJUSTE_FTP` (valida el par producto-plazo), `SP_CRUD_VIV_FACTOR_AJUSTE_FTP` (edición de un registro existente, error 50020 si no existe, auditoría `EDICION` con valor anterior y nuevo). `SP_CRUD_*` es la familia real de edición | `db/sql/26_viv_014.sql` | No ejecutado |
+| SQL | `TBL_VIV_FACTOR_AJUSTE_FTP` y `SP_MERGE_VIV_FACTOR_AJUSTE_FTP` YA EXISTEN (réplica sandbox); propuesta `SP_CRUD_VIV_FACTOR_AJUSTE_FTP` (edición de un registro existente, error 50020 si no existe, auditoría `EDICION` con valor anterior y nuevo). `SP_CRUD_*` es la familia real de edición | `db/sql/20_ y 27_replica_real_*.sql` (réplica) y `30_propuesta_*.sql` | No ejecutado |
 
 Cobertura de CA: CA1 última actualización (cargue o edición); CA2 llave y mensaje; CA3 10 por página y filtros por los 3 campos; CA4 orden;
 CA5 reemplazo total solo si es exitoso y estructura; CA6 edición manual con las mismas validaciones y trazabilidad.

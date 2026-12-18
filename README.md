@@ -34,6 +34,7 @@ Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUN
 Se construyen sobre el sandbox del piloto ya refactorizado a los estándares MPP: cada parámetro tiene su entidad de dominio, repositorio y casos de uso (`backend/domain/entities/parameters_home_loan/`, `backend/infrastructure/repositories/`, `backend/application/use_cases/`) sobre bases comunes, y su propio tipo, tabla, vista y SP (misma decisión de diseño del piloto, pendiente de confirmar). Nombres SQL en `docs/CAMBIOS_POR_CAPA_OLA2.md`. Supuestos y
 preguntas abiertas: `docs/SUPUESTOS_OLA2.md`; cambios por capa y por archivo real: `docs/CAMBIOS_POR_CAPA_OLA2.md`; guía manual:
 `docs/GUIA_PRUEBAS_MANUALES_OLA2.md`; comparación con Libre Inversión: `docs/PUNTO_TECNICO_OLA2.md`.
+VIV_014, VIV_015 y VIV_016 ya existen en la BD del banco: el repositorio solo trae réplicas de sandbox rotuladas (`db/sql/20_`, `27_`..`29_`); VIV_019/021/022 traen SP nuevos de 14 pasos. Ver `docs/CAMBIOS_POR_CAPA_OLA2.md`.
 Regenerar tras cambiar columnas, nombres u orden de un parámetro (el SQL sale de las clases del backend; una prueba verifica que db/sql está al día): `python3 tools/generar_sql.py && python3 tools/generar_snippet_front.py && python3 tests/fixtures/generate_fixtures.py`.
 
 | HU | `paramType` | Excel ficticios (`tests/fixtures/`) | Pruebas |
