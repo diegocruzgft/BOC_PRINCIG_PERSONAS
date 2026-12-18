@@ -1,7 +1,7 @@
 import unittest
 
 import support as s
-from mpp_opex.xlsx_reader import XlsxError, read_rows
+from utils.xlsx_reader import XlsxError, read_rows
 
 
 class XlsxReaderTest(unittest.TestCase):
