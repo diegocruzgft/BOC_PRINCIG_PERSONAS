@@ -28,7 +28,7 @@ No eliminar si se usa: S100-2, **regla de negocio en `DeleteEntityParamUseCase`*
 `TBL_ESTAMENTOS` **no** lleva módulo: el estándar pide `TBL_<MOD3>_` solo en tablas no generales, y el estamento es un catálogo general del flujo de Libre Inversión (S100-4), cuyas tablas reales tampoco llevan módulo (p. ej. `TBL_TASAS_OPEX`) y que consumen las aprobaciones `TBL_APROB_ESTABLECIMIENTO` / `TBL_APROB_ESTAMENTO_ESPECIALES`. Si el negocio lo declara propio de un módulo, solo cambia el nombre de tabla/vista/SP/restricciones.
 
 ## Nombres físicos (todos <= 30 caracteres)
-Antes -> ahora: `ADMMPP.VW_ESTAMENTOS` -> `ADMMPP_PR.VW_ESTAMENTOS`; `SP_CRUD_ESTAMENTOS` -> `SP_MERGE_ESTAMENTOS` (20); `ID_ESTAMENTOS` -> `NUM_ID_ESTAMENTO` (16); `DESCRIPCION` -> `STR_DESCRIPCION`; `DESCRIPCION_LLAVE` (calculada) -> `STR_DESCRIPCION_LLAVE` (21, columna normal); `USUARIO_ACTUALIZACION` -> `STR_USUARIO_ACTUALIZACION` (25); `FECHA_ACTUALIZACION` -> `DTM_FECHA_ACTUALIZACION` (23); tablas de uso `ID` -> `NUM_ID`, `ID_ESTAMENTOS` -> `NUM_ID_ESTAMENTO`.
+Antes -> ahora: `ADMMPP.VW_ESTAMENTOS` -> `ADMMPP_PR.VW_ESTAMENTOS`; `SP_CRUD_ESTAMENTOS` -> `SP_MERGE_ESTAMENTOS` (19); `ID_ESTAMENTOS` -> `NUM_ID_ESTAMENTO` (16); `DESCRIPCION` -> `STR_DESCRIPCION`; `DESCRIPCION_LLAVE` (calculada) -> `STR_DESCRIPCION_LLAVE` (21, columna normal); `USUARIO_ACTUALIZACION` -> `STR_USUARIO_ACTUALIZACION` (25); `FECHA_ACTUALIZACION` -> `DTM_FECHA_ACTUALIZACION` (23); tablas de uso `ID` -> `NUM_ID`, `ID_ESTAMENTOS` -> `NUM_ID_ESTAMENTO`.
 
 ## Supuestos y decisiones
 | ID | Aplicación |

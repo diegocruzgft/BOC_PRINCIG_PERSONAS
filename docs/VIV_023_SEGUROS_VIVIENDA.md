@@ -1,24 +1,26 @@
 # HU VIV_023 Seguros Vivienda (sandbox, SF-216, Ola 3)
 
 Rama `feature/SF-216-171226-ola3`. Tabla administrable nueva (CRUD en pantalla, **sin cargue Excel y sin borrado físico**), producto
-Vivienda, tabla padre de VIV_024 (Tipo Seguros), que **no se construye** en esta entrega (bloqueada). Reutiliza el marco
-`backend/mpp_admin/` creado en TO_100 (ver `docs/TO_100_ESTAMENTOS.md`).
+Vivienda, tabla padre de VIV_024 (Tipo Seguros), que **no se construye** en esta entrega (bloqueada). Reutiliza la base
+genérica de tablas administrables en capas MPP creada para TO_100 (ver `docs/TO_100_ESTAMENTOS.md` y `docs/CAMBIOS_POR_CAPA.md`).
 Estado de cada afirmación: **VERIFICADO** = ejecutado aquí; **ESCRITO, NO EJECUTADO** = revisado a mano.
 Los supuestos S023-1 a S023-4 son **de trabajo, pendientes de validar con el negocio**; S023-3 está además marcado «por confirmar».
 
 ## Qué se construyó (sandbox) y qué cambio iría en el código real
 | Capa | Archivo del sandbox | Cambio en el archivo real del banco (no disponible aquí) | Validación |
 | --- | --- | --- | --- |
-| SQL | `db/sql/14_tbl_seguros_vivienda.sql` | Crear `ADMMPP.TBL_SEGUROS_VIVIENDA` (ID identidad, DESCRIPCION VARCHAR(60), ESTADO con CHECK Activo/Inactivo, usuario y fecha de última actualización, índice único sobre la descripción sin espacios con colación CI). Sin tabla hija ni FK: VIV_024 la creará | ESCRITO, NO EJECUTADO |
-| SQL | `15_vw_seguros_vivienda.sql`, `16_sp_crud_seguros_vivienda.sql` | Crear `VW_SEGUROS_VIVIENDA` y `ADMMPP_PR.SP_CRUD_SEGUROS_VIVIENDA` (solo `C` y `U`; `D` lanza `ERR_SIN_BORRADO`; auditoría en la misma transacción — en el banco, la estándar `TBL_CONFIG_AUDITORIA_PARAMETROS`) | ESCRITO, NO EJECUTADO |
-| Backend | `backend/mpp_admin/config.py` (`SEGUROS_VIVIENDA`, `deletable=False`, bandera `SEGURO_CATALOG_ONLY_ACTIVE`) | Registrar `seguros_vivienda` en `param_types_registry.py` con un caso de uso de `parameters_administration` (base `base_dto_crud_use_case`) y su DTO (`descripcion`, `estado`) sin operación de borrado; agregar la vista a `VIEWS_BY_PARAM_TYPE_CATALOGS` para el `catalog_father` de VIV_024 | Casos de uso y endpoints: **VERIFICADO**. Adaptador SQL: ESCRITO, NO EJECUTADO |
+| SQL | `db/sql/14_tbl_viv_seguros.sql` | Crear `ADMMPP.TBL_VIV_SEGUROS` (tabla de Vivienda: módulo `VIV`; `NUM_ID_SEGURO` identidad, `STR_DESCRIPCION` VARCHAR(60), `BLN_ESTADO` BIT, `STR_DESCRIPCION_LLAVE` con índice único `UQ_VIV_SEGUROS_LLAVE`, `STR_USUARIO_ACTUALIZACION`, `DTM_FECHA_ACTUALIZACION`). Sin tabla hija ni FK: VIV_024 la creará | ESCRITO, NO EJECUTADO |
+| SQL | `15_vw_viv_seguros.sql`, `16_sp_merge_viv_seguros.sql` | Crear `ADMMPP_PR.VW_VIV_SEGUROS` (sin TOP ni ORDER BY) y `ADMMPP_PR.SP_MERGE_VIV_SEGUROS` (solo `C` y `U`; `D` lanza `ERR_SIN_BORRADO`; auditoría en la misma transacción — en el banco, la estándar `TBL_CONFIG_AUDITORIA_PARAMETROS`; marcado «por alinear con SP_MERGE_VIV_FACTOR_AJUSTE_FTP») | ESCRITO, NO EJECUTADO |
+| Domain | `backend/domain/entities/parameters_home_loan/home_loan_insurance.py` (`HomeLoanInsurance`) | Crear la entidad en `parameters_home_loan/` salvo que ya exista una equivalente (no visible aquí). `estado` es `bool` (BLN_ESTADO); el JSON de la API conserva `Activo`/`Inactivo` | VERIFICADO |
+| Repository | `infrastructure/repositories/home_loan_insurance_repository.py` (`HomeLoanInsuranceRepository`) + `in_memory_home_loan_insurance_repository.py` | Hereda `ParameterizedCrudSpRepository` -> `GenericCrudParametersRepository` (reutilizados por nombre); solo declara vista, SP y mapeo de columnas. Sin reglas de negocio | Doble en memoria: **VERIFICADO**. SQL: ESCRITO, NO EJECUTADO |
+| Use Case | los mismos casos de uso genéricos de TO_100 (`SaveEntityParamUseCase`, `DeleteEntityParamUseCase`, `GetEntityParams...`, catálogo, auditoría); la regla «sin borrado» (`deletable=False`), Estado obligatorio y catálogo de Activos están en ellos, configurados por `config.ADMIN_PARAMETERS["seguros_vivienda"]` | Registrar `seguros_vivienda` en `param_types_registry.py` y agregar la vista a `VIEWS_BY_PARAM_TYPE_CATALOGS` para el `catalog_father` de VIV_024 | **VERIFICADO** |
 | Front | `front/parameter-definitions.seguros-vivienda.snippet.ts` | Pegar en `administration/config/parameter-definitions.config.ts`: `viewType 'table'`, `editButton: true`, sin `deleteButton`, sin `supportsFileUpload`; `Estado` como select Activo/Inactivo | NO COMPILADO |
 | Front (sandbox) | `front/sandbox/admin.html?table=seguros_vivienda`, `admin.js` | No aplica | Sintaxis JS con `node --check`; flujo por HTTP verificado; **no se abrió en navegador** |
 | Pruebas | `tests/test_admin_seguros.py` | - | **VERIFICADO** |
 
 ## Criterios de la HU y dónde se cubren
 CA1 usuario, fecha y hora de la última actualización: columnas `usuario_actualizacion` / `fecha_actualizacion` (UTC) en la grilla.
-CA2 descripción única: repositorio/SP, mensaje S023-4. CA3 10 por página: `list`. CA4 orden por Id ascendente. **CA5 (un cargue
+CA2 descripción única: `SaveEntityParamUseCase` (llave + `exists_description_key`; índice único del SP como defensa), mensaje S023-4. CA3 10 por página: `GetEntityParamsUseCase`. CA4 orden por Id ascendente. **CA5 (un cargue
 reemplaza lo anterior): no aplica** (S023-1; reemplazar rompería los Id que referencia VIV_024). CA6 modificar registros: `PUT save-record`.
 Campos: Id automático no editable, Descripción obligatoria hasta 60, Estado obligatorio Activo/Inactivo.
 
@@ -27,11 +29,14 @@ Campos: Id automático no editable, Descripción obligatoria hasta 60, Estado ob
 bandera `SEGURO_CATALOG_ONLY_ACTIVE=0` devuelve todos). La grilla sí muestra Activos e Inactivos (filtro opcional `estado`), de modo
 que VIV_024 pueda mostrar el nombre del seguro de un Tipo Seguro ya creado aunque el seguro se haya inactivado.
 
+## Nombres físicos (todos <= 30 caracteres)
+Antes -> ahora: `ADMMPP.TBL_SEGUROS_VIVIENDA` -> `ADMMPP.TBL_VIV_SEGUROS` (15); `ADMMPP.VW_SEGUROS_VIVIENDA` -> `ADMMPP_PR.VW_VIV_SEGUROS` (14); `SP_CRUD_SEGUROS_VIVIENDA` -> `SP_MERGE_VIV_SEGUROS` (20); `ID_SEGURO` -> `NUM_ID_SEGURO` (13); `DESCRIPCION` -> `STR_DESCRIPCION`; `ESTADO` (VARCHAR) -> `BLN_ESTADO` (BIT); `DESCRIPCION_LLAVE` (calculada) -> `STR_DESCRIPCION_LLAVE` (columna normal); `USUARIO_ACTUALIZACION` -> `STR_USUARIO_ACTUALIZACION` (25); `FECHA_ACTUALIZACION` -> `DTM_FECHA_ACTUALIZACION` (23); `PK_SEGUROS_VIVIENDA` -> `PK_VIV_SEGUROS`; `CK_SEGUROS_VIV_DESC` -> `CK_VIV_SEGUROS_DESC`; `CK_SEGUROS_VIV_ESTADO` eliminada (BIT); `UQ_SEGUROS_VIV_LLAVE` -> `UQ_VIV_SEGUROS_LLAVE`.
+
 ## Supuestos y decisiones
 | ID | Aplicación |
 | --- | --- |
 | S023-1 | Sin cargue Excel: no hay endpoint de cargue para esta tabla |
-| S023-2 | Sin borrado físico: `DELETE` responde 405 `SIN_BORRADO` (en caso de uso y en repositorio/SP); se da de baja con Estado = Inactivo |
+| S023-2 | Sin borrado físico: `DELETE` responde 405 `SIN_BORRADO` (en `DeleteEntityParamUseCase`; el SP y el doble en memoria también lo rechazan); se da de baja con Estado = Inactivo |
 | S023-3 (por confirmar) | Inactivar un seguro no toca nada más: los Tipo Seguro de VIV_024 se conservan y el seguro deja de ofrecerse en el catálogo. En el sandbox se verifica con una lista ficticia de dependientes que queda intacta; **no hay tabla de VIV_024 real para probarlo** |
 | S023-4 / S0 | Mensaje `El registro que intenta cargar ya existe para la llave <Descripción>`, sin distinguir mayúsculas ni espacios (lectura literal: se ignoran todos los espacios; bandera `DUP_IGNORE_ALL_SPACES`) |
 | Estado en el alta | El Estado es obligatorio también al crear (campo obligatorio de la HU); la pantalla propone Activo. Se acepta `activo`/`ACTIVO` y se guarda `Activo` |

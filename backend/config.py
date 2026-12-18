@@ -98,3 +98,10 @@ ADMIN_PARAMETERS["estamentos"] = AdminParameterSpec(
     deletable=True, block_delete_if_in_use=True, in_use_message="No se puede eliminar: el estamento está en uso",
     products=("LIBRE_INVERSION",),
 )
+
+# VIV_023. S023-1/S023-2: CRUD en pantalla sin cargue Excel y sin borrado fisico (se inactiva con Estado). S023-4: mensaje S0.
+ADMIN_PARAMETERS["seguros_vivienda"] = AdminParameterSpec(
+    key="seguros_vivienda", hu="VIV_023", title="Seguros Vivienda", max_desc=60,
+    dup_message="El registro que intenta cargar ya existe para la llave {desc}",
+    has_estado=True, deletable=False, products=("VIVIENDA",),
+)
