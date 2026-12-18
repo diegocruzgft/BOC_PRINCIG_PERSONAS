@@ -13,9 +13,12 @@ from application.use_cases.load_commercial_plant_use_case import LoadCommercialP
 from application.use_cases.load_special_segments_use_case import LoadSpecialSegmentsUseCase
 from domain.exceptions import Forbidden, InvalidRequest
 from utils.errors import AppError
+from utils.parameters_helpers import LoadResult, err
 
 # Tipo de parametro (?paramType=) -> caso de uso. En el real, el equivalente es el registro de tipos del backend.
 LOAD_USE_CASES = {config.SPECIAL_SEGMENTS: LoadSpecialSegmentsUseCase, config.COMMERCIAL_PLANT: LoadCommercialPlantUseCase}
+CASE_NAMES = {config.SPECIAL_SEGMENTS: config.SPECIAL_SEGMENTS_NAME, config.COMMERCIAL_PLANT: config.COMMERCIAL_PLANT_NAME}
+SERVER_ERROR_CODES = ("CONFIG_ERROR", "DB_WRITE_ERROR", "UNEXPECTED_ERROR", "INTERNAL_ERROR")
 GET_USE_CASES = {config.SPECIAL_SEGMENTS: GetSpecialSegmentsUseCase, config.COMMERCIAL_PLANT: GetCommercialPlantUseCase}
 
 
@@ -24,6 +27,11 @@ def _param_type(query):
     if pt not in LOAD_USE_CASES:
         raise InvalidRequest("paramType no soportado: %r (soportado: %s)" % (pt, ", ".join(LOAD_USE_CASES)))
     return pt
+
+
+def load_error_result(exc):
+    """AppError del caso de uso de cargue -> LoadResult de rechazo con el contrato de la API (errores[{codigo, mensaje, fila, columna}])."""
+    return LoadResult(False, errors=[err(exc.code, exc.message, fila=(exc.details or {}).get("fila_excel"), columna=(exc.details or {}).get("columna"))])
 
 
 def get_params(repos, query):
@@ -48,9 +56,11 @@ def load_params(repos, query, headers, body):
         return 400, {"error": str(exc)}
     user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
     try:
-        result = LOAD_USE_CASES[pt](repos[pt], repos["file_load_control"]).execute(data, name, user)
-    except AppError as exc:  # entrada requerida (BAD_REQUEST) o configuracion del caso (CONFIG_ERROR)
-        return (400 if exc.code == "BAD_REQUEST" else 500), {"error": exc.message, "codigo": exc.code}
+        result = LOAD_USE_CASES[pt](repos[pt], repos["file_load_control"]).execute(data, user, CASE_NAMES[pt], file_name=name)
+    except AppError as exc:
+        if exc.code == "BAD_REQUEST" or exc.code in SERVER_ERROR_CODES:
+            return (400 if exc.code == "BAD_REQUEST" else 500), {"error": exc.message, "codigo": exc.code}
+        return 422, load_error_result(exc).to_dict()  # archivo rechazado: lectura, estructura, fila o mensaje del SP
     return (200 if result.ok else 422), result.to_dict()
 
 

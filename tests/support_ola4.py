@@ -6,8 +6,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "backend"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+try:  # sin pandas instalado se usa el doble de pruebas (con pandas real no se toca)
+    import pandas  # noqa: F401
+except ImportError:
+    import pandas_double
+    pandas_double.install()
+
 import config  # noqa: E402
-from api.parameters_administration_controller import GET_USE_CASES, LOAD_USE_CASES  # noqa: E402
+from api.parameters_administration_controller import CASE_NAMES, GET_USE_CASES, LOAD_USE_CASES, SERVER_ERROR_CODES, load_error_result  # noqa: E402
+from utils.errors import AppError  # noqa: E402
 from infrastructure.repositories.in_memory_commercial_plant_repository import InMemoryCommercialPlantRepository  # noqa: E402
 from infrastructure.repositories.in_memory_file_load_control_repository import InMemoryFileLoadControlRepository  # noqa: E402
 from infrastructure.repositories.in_memory_special_segments_repository import InMemorySpecialSegmentsRepository  # noqa: E402
@@ -38,7 +45,14 @@ def make_repos(seed_history=False):
 
 
 def load(repos, param_type, data, user="ana.ficticia", name="t.xlsx"):
-    return LOAD_USE_CASES[param_type](repos[param_type], repos["file_load_control"]).execute(data, name, user)
+    """Cargue por el caso de uso; el AppError de rechazo se convierte en LoadResult como lo hace el controlador (los errores de entrada o
+    de configuracion se dejan subir)."""
+    try:
+        return LOAD_USE_CASES[param_type](repos[param_type], repos["file_load_control"]).execute(data, user, CASE_NAMES[param_type], file_name=name)
+    except AppError as exc:
+        if exc.code == "BAD_REQUEST" or exc.code in SERVER_ERROR_CODES:
+            raise
+        return load_error_result(exc)
 
 
 def get_params(repos, param_type, **query):

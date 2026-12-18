@@ -3,6 +3,7 @@ import json
 import unittest
 
 import support_ola4 as s
+from utils.errors import AppError
 from application.use_cases.load_commercial_plant_use_case import SP_DUPLICATE_MESSAGE
 from infrastructure.repositories import in_memory_sp_merge_planta_comercial as sp
 
@@ -61,8 +62,7 @@ class LoadTest(unittest.TestCase):
 
     def test_codigo_vacio_no_se_toma_como_duplicado(self):
         r = self.load([s.pc_row(None), s.pc_row(None, "x")])
-        self.assertEqual([e["mensaje"] for e in r.errors], ["Error en la fila 2: El campo 'codigo' es obligatorio.",
-                                                            "Error en la fila 3: El campo 'codigo' es obligatorio."])
+        self.assertEqual([e["mensaje"] for e in r.errors], ["Error en la fila 2: El campo 'codigo' es obligatorio."])  # el primero corta
         self.assertNotIn("LLAVE_DUPLICADA", s.codes(r))
 
     def test_orden_de_los_pasos_del_sp(self):
@@ -87,12 +87,14 @@ class LoadTest(unittest.TestCase):
         r = self.load([s.pc_row("C")])
         self.assertEqual((r.ok, r.replaced), (True, 2))
         r = s.load(self.repo, PT, s.xlsx([s.pc_row()[:2]], s.PC_COLS[:2]))
-        self.assertEqual(s.codes(r), ["COLUMNA_FALTANTE"])
+        self.assertEqual(s.codes(r), ["VALIDATION_ERROR"])
 
     def test_caida_de_repositorio_no_cambia_nada(self):
         self.load([s.pc_row("A")])
         self.repo[PT].fail_on_replace = True
-        self.assertEqual(s.codes(self.load([s.pc_row("B")])), ["ERROR_REPOSITORIO"])
+        with self.assertRaises(AppError) as ctx:
+            self.load([s.pc_row("B")])
+        self.assertEqual(ctx.exception.code, "DB_WRITE_ERROR")
         self.assertEqual([x["codigo"] for x in s.snapshot(self.repo, PT)], ["A"])
 
 
@@ -132,7 +134,7 @@ class FixturesTest(unittest.TestCase):
         self.assertEqual(r.errors[0]["mensaje"], MSG)
 
     def test_columna_faltante(self):
-        self.assertEqual(s.codes(self.run_file("planta_comercial_columna_faltante.xlsx")), ["COLUMNA_FALTANTE"])
+        self.assertEqual(s.codes(self.run_file("planta_comercial_columna_faltante.xlsx")), ["VALIDATION_ERROR"])
 
 
 if __name__ == "__main__":

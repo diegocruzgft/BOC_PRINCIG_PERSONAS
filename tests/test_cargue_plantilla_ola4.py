@@ -18,6 +18,7 @@ from infrastructure.repositories.specialSegments_repository import SpecialSegmen
 from utils.errors import AppError
 
 NOW = datetime(2026, 12, 18, 10, 30, 5)
+CASE = {s.config.SPECIAL_SEGMENTS: s.config.SPECIAL_SEGMENTS_NAME, s.config.COMMERCIAL_PLANT: s.config.COMMERCIAL_PLANT_NAME}
 SSE = dict(segmento_especial="SE1", segmento="SG1", destino="D1", seguro_cuota_protegida="SI", seguro_vive_la_vida="NO",
            tasa_especial_mv=0.9, fecha_vigencia="2026-12-01", estado="ACTIVO", user="ana")
 
@@ -221,9 +222,16 @@ class UseCaseTest(unittest.TestCase):
         self.repos = s.make_repos()
         self.control = self.repos["file_load_control"]
 
-    def case(self, pt, uc, rows, header):
-        spy = SpyRepo(self.repos[pt], pt)
-        return spy, uc(spy, self.control).execute(s.xlsx(rows, header), "t.xlsx", "ana")
+    def case(self, pt, uc, rows, header, raw=None):
+        """-> (repositorio espia, LoadResult). Un rechazo sube como AppError (como en la plantilla)."""
+        spy = self.spy = SpyRepo(self.repos[pt], pt)
+        return spy, uc(spy, self.control).execute(raw if raw is not None else s.xlsx(rows, header), "ana", CASE[pt], file_name="t.xlsx")
+
+    def rejected(self, pt, uc, rows, header, raw=None):
+        """-> (repositorio espia, AppError que lanzo el caso de uso)."""
+        with self.assertRaises(AppError) as ctx:
+            self.case(pt, uc, rows, header, raw)
+        return self.spy, ctx.exception
 
     def test_to114_columnas_de_tbl_conf_grid_y_bulk_upsert_con_to_dict(self):
         spy, r = self.case(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, [s.sse_row(tasa="2,5%"), s.sse_row(d="DESTINO_FICTICIO_2")], s.SSE_COLS)
@@ -247,33 +255,85 @@ class UseCaseTest(unittest.TestCase):
         inner = self.repos[s.config.COMMERCIAL_PLANT]
         spy = SpyRepo(inner, "x")
         spy.get_columns_excel = lambda str_id: ["COD", "USR", "ZONA"]
-        r = LoadCommercialPlantUseCase(spy, self.control).execute(s.xlsx([["A1", "u", "z"]], ["COD", "USR", "ZONA"]), "t.xlsx", "ana")
+        r = LoadCommercialPlantUseCase(spy, self.control).execute(s.xlsx([["A1", "u", "z"]], ["COD", "USR", "ZONA"]), "ana", "Planta comercial")
         self.assertTrue(r.ok, r.errors)
         self.assertEqual(spy.upserts[0][0]["Codigo"], "A1")
 
-    def test_error_con_numero_de_fila_codigo_y_columna(self):
-        _, r = self.case(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, [s.sse_row(), s.sse_row(), s.sse_row(estado=None)], s.SSE_COLS)
-        self.assertEqual((r.ok, len(r.errors)), (False, 1))
-        self.assertEqual((r.errors[0]["codigo"], r.errors[0]["mensaje"], r.errors[0]["fila"]),
-                         ("VALIDATION_ERROR", "Error en la fila 4: El campo 'estado' es obligatorio.", 4))
-        _, r = self.case(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row(), s.pc_row(zona=None)], s.PC_COLS)
-        self.assertEqual(r.errors[0]["mensaje"], "Error en la fila 3: El campo 'zona_comercial' es obligatorio.")
+    def test_error_de_fila_lanza_app_error_con_el_numero_de_fila_y_corta_en_el_primero(self):
+        _, e = self.rejected(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase,
+                             [s.sse_row(), s.sse_row(), s.sse_row(estado=None), s.sse_row(tasa="abc")], s.SSE_COLS)
+        self.assertEqual((e.code, e.message), ("VALIDATION_ERROR", "Error en la fila 4: El campo 'estado' es obligatorio."))
+        self.assertEqual((e.details["fila_excel"], e.details["case_name"], e.details["columna"]), (4, "Tasas segmentos especiales", "ESTADO"))
+        _, e = self.rejected(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row(), s.pc_row(zona=None)], s.PC_COLS)
+        self.assertEqual(e.message, "Error en la fila 3: El campo 'zona_comercial' es obligatorio.")
+        self.assertEqual((e.details["fila_excel"], e.details["case_name"]), (3, "Planta comercial personas"))
 
-    def test_fila_con_error_no_llama_bulk_upsert(self):
-        spy, r = self.case(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row(usuario=None)], s.PC_COLS)
-        self.assertFalse(r.ok)
+    def test_fila_vacia_en_medio_no_corre_el_numero_de_fila(self):
+        rows = [s.sse_row(), [None] * 8, s.sse_row(estado=None)]
+        _, e = self.rejected(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, rows, s.SSE_COLS)
+        self.assertEqual(e.details["fila_excel"], 4)
+
+    def test_fila_con_error_no_llama_bulk_upsert_y_audita_rechazado(self):
+        spy, e = self.rejected(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row(usuario=None)], s.PC_COLS)
         self.assertEqual(spy.upserts, [])
-        self.assertEqual(self.control.get_loads(s.config.COMMERCIAL_PLANT)[-1].resultado, "RECHAZADO")
+        last = self.control.get_loads(s.config.COMMERCIAL_PLANT)[-1]
+        self.assertEqual((last.resultado, last.nombre_archivo, last.detalle), ("RECHAZADO", "t.xlsx", e.message))
+
+    def test_columnas_faltantes_lanzan_validation_error(self):
+        for pt, uc, row, cols in ((s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, s.sse_row()[:7], s.SSE_COLS[:7]),
+                                  (s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, s.pc_row()[:2], s.PC_COLS[:2])):
+            spy, e = self.rejected(pt, uc, [row], cols)
+            self.assertEqual(e.code, "VALIDATION_ERROR")
+            self.assertIn("Faltan columnas obligatorias", e.message)
+            self.assertEqual(spy.upserts, [])
+
+    def test_columnas_duplicadas_lanzan_validation_error(self):
+        _, e = self.rejected(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row() + ["x"]], s.PC_COLS + ["ZONA COMERCIAL"])
+        self.assertEqual(e.code, "VALIDATION_ERROR")
+        self.assertIn("duplicadas", e.message)
+        _, e = self.rejected(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, [s.sse_row() + ["x"]], s.SSE_COLS + ["ESTADO"])
+        self.assertEqual(e.code, "VALIDATION_ERROR")
+
+    def test_archivo_ilegible_es_parse_error_y_sin_registros_es_validation_error(self):
+        _, e = self.rejected(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, None, None, raw=b"no es un excel")
+        self.assertEqual((e.code, e.message), ("PARSE_ERROR", "No fue posible leer el archivo Excel."))
+        _, e = self.rejected(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [], s.PC_COLS)
+        self.assertEqual((e.code, e.message), ("VALIDATION_ERROR", "El archivo no tiene registros."))
+
+    def test_ok_cero_del_sp_lanza_app_error_con_su_mensaje(self):
+        spy, e = self.rejected(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, [s.sse_row(d="NO_EXISTE")], s.SSE_COLS)
+        self.assertEqual((e.code, e.message), ("VALIDATION_ERROR", "Los siguientes destinos no se encuentran parametrizados: NO_EXISTE"))
+        self.assertEqual(len(spy.upserts), 1)
+        self.assertEqual(self.control.get_loads(s.config.SPECIAL_SEGMENTS)[-1].resultado, "RECHAZADO")
+
+    def test_to116_duplicado_conserva_el_mensaje_del_sp(self):
+        _, e = self.rejected(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row("A"), s.pc_row(" a ")], s.PC_COLS)
+        self.assertEqual((e.code, e.message), ("LLAVE_DUPLICADA", "El archivo contiene códigos comerciales duplicados."))
+
+    def test_error_de_base_es_db_write_error_y_audita_rechazado(self):
+        self.repos[s.config.SPECIAL_SEGMENTS].fail_on_replace = True
+        _, e = self.rejected(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, [s.sse_row()], s.SSE_COLS)
+        self.assertEqual((e.code, e.message), ("DB_WRITE_ERROR", "Error durante la escritura en base de datos."))
+        self.assertEqual(self.control.get_loads(s.config.SPECIAL_SEGMENTS)[-1].resultado, "RECHAZADO")
+
+    def test_auditoria_exitoso_con_los_conteos(self):
+        for pt, uc, rows, cols in ((s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, [s.sse_row(), s.sse_row(d="DESTINO_FICTICIO_2")], s.SSE_COLS),
+                                   (s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row(), s.pc_row("COM2")], s.PC_COLS)):
+            _, r = self.case(pt, uc, rows, cols)
+            self.assertEqual((r.ok, r.loaded, r.replaced), (True, 2, 0))
+            last = self.control.get_loads(pt)[-1]
+            self.assertEqual((last.resultado, last.usuario, last.nombre_archivo, last.registros_nuevos, last.registros_anteriores),
+                             ("EXITOSO", "ana", "t.xlsx", 2, 0))
 
     def test_config_error_si_el_repositorio_no_tiene_bulk_upsert(self):
         for uc in (LoadSpecialSegmentsUseCase, LoadCommercialPlantUseCase):
             with self.assertRaises(AppError) as ctx:
-                uc(object(), self.control).execute(b"x", "t.xlsx", "ana")
+                uc(object(), self.control).execute(b"x", "ana", "caso")
             self.assertEqual(ctx.exception.code, "CONFIG_ERROR")
 
     def test_bad_request_sin_archivo_usuario_o_nombre(self):
         for uc, pt in ((LoadSpecialSegmentsUseCase, s.config.SPECIAL_SEGMENTS), (LoadCommercialPlantUseCase, s.config.COMMERCIAL_PLANT)):
-            for args in ((b"", "t.xlsx", "ana"), (b"x", "t.xlsx", ""), (b"x", "", "ana")):
+            for args in ((b"", "ana", "caso"), (b"x", "", "caso"), (b"x", "ana", "")):
                 with self.assertRaises(AppError) as ctx:
                     uc(self.repos[pt], self.control).execute(*args)
                 self.assertEqual(ctx.exception.code, "BAD_REQUEST")
@@ -283,19 +343,13 @@ class UseCaseTest(unittest.TestCase):
             def get_columns_excel(self, str_id):
                 raise ValueError("No existe configuración de columnas Excel para 'X'.")
         with self.assertRaises(AppError) as ctx:
-            LoadCommercialPlantUseCase(NoGrid(self.repos[s.config.COMMERCIAL_PLANT], "x"), self.control).execute(b"x", "t.xlsx", "ana")
+            LoadCommercialPlantUseCase(NoGrid(self.repos[s.config.COMMERCIAL_PLANT], "x"), self.control).execute(b"x", "ana", "Planta comercial personas")
         self.assertEqual((ctx.exception.code, ctx.exception.details["reason"]), ("CONFIG_ERROR", "No existe configuración de columnas Excel para 'X'."))
         short = SpyRepo(self.repos[s.config.SPECIAL_SEGMENTS], "x")
         short.get_columns_excel = lambda str_id: ["A", "B"]
         with self.assertRaises(AppError) as ctx:
-            LoadSpecialSegmentsUseCase(short, self.control).execute(b"x", "t.xlsx", "ana")
+            LoadSpecialSegmentsUseCase(short, self.control).execute(b"x", "ana", "Tasas segmentos especiales")
         self.assertEqual(ctx.exception.code, "CONFIG_ERROR")
-
-    def test_el_sp_sigue_validando_catalogos_y_duplicados(self):
-        _, r = self.case(s.config.SPECIAL_SEGMENTS, LoadSpecialSegmentsUseCase, [s.sse_row(d="NO_EXISTE")], s.SSE_COLS)
-        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
-        _, r = self.case(s.config.COMMERCIAL_PLANT, LoadCommercialPlantUseCase, [s.pc_row("A"), s.pc_row("a")], s.PC_COLS)
-        self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
 
 
 class ConfGridScriptTest(unittest.TestCase):

@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 
 import support_ola4 as s
+from utils.errors import AppError
 from domain.exceptions import InvalidRequest
 from infrastructure.repositories import in_memory_sp_merge_tasas_seg_especiales as sp
 import local_runner_ola4
@@ -46,14 +47,15 @@ class LoadTest(unittest.TestCase):
         self.load([s.sse_row()])
         before = s.snapshot(self.repo, PT)
         self.repo[PT].fail_on_replace = True
-        r = self.load([s.sse_row(sg="SEG_FICTICIO_C")])
-        self.assertEqual(s.codes(r), ["ERROR_REPOSITORIO"])
+        with self.assertRaises(AppError) as ctx:
+            self.load([s.sse_row(sg="SEG_FICTICIO_C")])
+        self.assertEqual(ctx.exception.code, "DB_WRITE_ERROR")
         self.assertEqual(s.snapshot(self.repo, PT), before)
 
     def test_catalogos_s114_3_los_valida_el_sp_con_una_lista_unica(self):
         # el SP responde con el primer paso que falla (7: segmentos especiales), sin errores por fila
         r = self.load([s.sse_row(se="NO_EXISTE", sg="SEG_X", d="DEST_X"), s.sse_row(se="otro_no_existe")])
-        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
+        self.assertEqual(s.codes(r), ["VALIDATION_ERROR"])
         self.assertEqual(r.errors[0]["mensaje"], sp.MSG_NO_SEGMENTOS_ESPECIALES + "NO_EXISTE, otro_no_existe")
         self.assertEqual((r.errors[0]["fila"], r.errors[0]["columna"]), (None, None))
         self.assertEqual(self.repo["file_load_control"].get_loads(PT)[-1].resultado, "RECHAZADO")
@@ -125,12 +127,13 @@ class LoadTest(unittest.TestCase):
 
     def test_columna_faltante_y_adicional(self):
         r = s.load(self.repo, PT, s.xlsx([s.sse_row()[:7]], s.SSE_COLS[:7]))
-        self.assertEqual(s.codes(r), ["COLUMNA_FALTANTE"])
+        self.assertEqual(s.codes(r), ["VALIDATION_ERROR"])
+        self.assertIn("Faltan columnas obligatorias", r.errors[0]["mensaje"])
         r = s.load(self.repo, PT, s.xlsx([s.sse_row() + ["x"]], s.SSE_COLS + ["EXTRA"]))
         self.assertTrue(r.ok, r.errors)
 
     def test_archivo_no_xlsx(self):
-        self.assertEqual(s.codes(s.load(self.repo, PT, b"no es un excel")), ["ESTRUCTURA_INVALIDA"])
+        self.assertEqual(s.codes(s.load(self.repo, PT, b"no es un excel")), ["PARSE_ERROR"])
 
 
 class GridTest(unittest.TestCase):
@@ -180,11 +183,11 @@ class FixturesTest(unittest.TestCase):
 
     def test_fuera_de_catalogo(self):
         r = self.run_file("tasas_segmentos_especiales_fuera_de_catalogo.xlsx")
-        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
+        self.assertEqual(s.codes(r), ["VALIDATION_ERROR"])
         self.assertEqual(r.errors[0]["mensaje"], sp.MSG_NO_SEGMENTOS_ESPECIALES + "NO_EXISTE")
 
     def test_columna_faltante(self):
-        self.assertEqual(s.codes(self.run_file("tasas_segmentos_especiales_columna_faltante.xlsx")), ["COLUMNA_FALTANTE"])
+        self.assertEqual(s.codes(self.run_file("tasas_segmentos_especiales_columna_faltante.xlsx")), ["VALIDATION_ERROR"])
 
 
 class HttpTest(unittest.TestCase):
