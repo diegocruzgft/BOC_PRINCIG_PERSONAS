@@ -1,8 +1,8 @@
 # Punto técnico: RP Actual Vivienda (VIV_020) - modelado, supuestos, reestimación y preguntas abiertas
 
 ## Modelado: tipo de parámetro nuevo `rp_actual_vivienda` (mismo criterio del piloto VIV_018)
-**Elegido en el sandbox (Juicio de la fábrica, confianza media):** tipo nuevo con `TBL_RP_ACTUAL_VIVIENDA`, `VW_RP_ACTUAL_VIVIENDA`,
-`SP_MERGE_RP_ACTUAL_VIVIENDA` y su variable `CONFIG_JSON_RP_ACTUAL_VIVIENDA`. No se tocó nada de Libre Inversión.
+**Elegido en el sandbox (Juicio de la fábrica, confianza media):** tipo nuevo con `ADMMPP.TBL_VIV_TASAS_RENTAB_POND_ACT`, `ADMMPP_PR.VW_VIV_TASAS_RENTAB_POND_ACT`,
+`ADMMPP_PR.SP_MERGE_VIV_TASAS_RNTB_PND_CT` (nombres con estándar MPP, ver `CAMBIOS_POR_CAPA_RP_ACTUAL.md`) y su variable `CONFIG_JSON_RP_ACTUAL_VIVIENDA`. No se tocó nada de Libre Inversión.
 - Qué respalda Kora: `cwp` de LI tiene las mismas columnas sin Línea (S020-4: Segmento, Rango inferior RP actual, Clúster, Rango clúster, Piso, Techo y las dos ponderaciones); existen `SP_MERGE_TASAS_RENTAB_POND_ACT` y `VW_TASAS_RENTAB_POND_ACT`; cada tipo tiene su entrada de front con un solo conjunto de columnas y su `CONFIG_JSON_<TIPO>`; el cargue reemplaza todo (S020-1).
 - Razones: (1) Vivienda agrega **Línea** y la llave cambia de 4 a 5 campos; (2) si compartieran tabla, el reemplazo total de un Excel de Vivienda podría borrar lo de LI (no se sabe si la tabla real distingue producto); (3) aislamiento de lo productivo.
 - Lo que contradice o no se puede confirmar: el molde y S020-4 dicen «extender `cwp` a VIVIENDA». Es válido si la tabla real ya tiene producto y se añade Línea, o si «extender» solo significa agregar `products:['VIVIENDA']` y la columna. Sin el DDL real de `TBL/VW/SP_MERGE_TASAS_RENTAB_POND_ACT` no se puede decidir. Cambiar de decisión implica rehacer tabla, SP y configuración (capas separadas), no las validaciones, que son lógica pura.
@@ -10,13 +10,13 @@
 ## Supuestos aplicados (todos pendientes de validar con el negocio, Wilson Moreno)
 | Código | Supuesto | Dónde está / cómo apagarlo |
 | --- | --- | --- |
-| S0 | Mensaje de duplicado con los 5 campos de la llave, separados por « - » | `domain.DUP_MESSAGE` (compartida con el piloto) |
+| S0 | Mensaje de duplicado con los 5 campos de la llave, separados por « - » | `DUP_MESSAGE` en `load_opex_home_loan_params_use_case.py` (compartida con el piloto) |
 | S020-1 | Solo cargue Excel, reemplazo total, sin edición manual | No hay endpoints de edición/borrado; `replace_all` atómico |
-| S020-2 | Escala: ordenar por `Rango_inferior_RP_actual` dentro de cada Clúster y Rango_cluster y rechazar repetidos (estrictamente creciente, **por confirmar**) | `rp_actual_config.flags()`: `escala_estricta` (true) y `escala_agrupar_por` (`["cluster","rango_cluster"]`); SP: `@ESCALA_ESTRICTA` |
-| S020-3 | Ponderación actual + nueva = 100 por fila, tolerancia 0,0001, rechazo con la fila | flags `validar_ponderacion`, `ponderacion_tolerancia`; SP: `@TOLERANCIA_PONDERACION` |
+| S020-2 | Escala: ordenar por `Rango_inferior_RP_actual` dentro de cada Clúster y Rango_cluster y rechazar repetidos (estrictamente creciente, **por confirmar**) | `config.cwp_flags()`: `escala_estricta` (true) y `escala_agrupar_por` (`["cluster","rango_cluster"]`); solo en el caso de uso (el SP no valida negocio) |
+| S020-3 | Ponderación actual + nueva = 100 por fila, tolerancia 0,0001, rechazo con la fila | flags `validar_ponderacion`, `ponderacion_tolerancia`; solo en el caso de uso |
 | S020-4 | Objetos de backend corresponden a `CONFIG_JSON_CWP` + Línea | `CONFIG_JSON_RP_ACTUAL_VIVIENDA` (`VALID_COLUMNS`) |
-| S020-5 | Rango de -9999999999 a 100 aceptado tal cual (**por confirmar**) | flags `rango_inferior_min`, `rango_inferior_max`; columna `DECIMAL(15,4)` y CHECK |
-| S020-6 | **No** se valida Piso <= Techo (**por confirmar**) | flag `validar_piso_le_techo` (false); SP: `@VALIDAR_PISO_TECHO` |
+| S020-5 | Rango de -9999999999 a 100 aceptado tal cual (**por confirmar**) | flags `rango_inferior_min`, `rango_inferior_max`; columna `DECIMAL(15,4)`; sin CHECK en la base para que siga siendo conmutable |
+| S020-6 | **No** se valida Piso <= Techo (**por confirmar**) | flag `validar_piso_le_techo` (false); solo en el caso de uso |
 
 Las banderas se cambian con `RP_ACTUAL_FLAGS_JSON='{"escala_estricta": false, "validar_piso_le_techo": true}'` (JSON parcial; ver `.env.example`).
 Interpretaciones propias, no inventos de reglas: los porcentajes se guardan como **puntos porcentuales** (12.5 = 12,5 %; 0.125 = 0,125 %), igual que el piloto; la tolerancia 0,0001 está en esas mismas unidades; `-100%` a `100%` de Piso se toma de la tabla de campos; Clúster y Rango_cluster se validan contra sus catálogos pero **no** entre sí (no hay regla en la HU).

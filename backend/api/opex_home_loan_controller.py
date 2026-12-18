@@ -8,15 +8,26 @@ from email.parser import BytesParser
 from email import policy
 
 import config
+from application.use_cases.get_current_weighted_profitability_home_loan_audit_use_case import GetCurrentWeightedProfitabilityHomeLoanAuditUseCase
+from application.use_cases.get_current_weighted_profitability_home_loan_params_use_case import GetCurrentWeightedProfitabilityHomeLoanParamsUseCase
 from application.use_cases.get_opex_home_loan_audit_use_case import GetOpexHomeLoanAuditUseCase
 from application.use_cases.get_opex_home_loan_params_use_case import GetOpexHomeLoanParamsUseCase
+from application.use_cases.load_current_weighted_profitability_home_loan_params_use_case import LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase
 from application.use_cases.load_opex_home_loan_params_use_case import LoadOpexHomeLoanParamsUseCase
 from domain.exceptions import InvalidRequest
 
 # Tipo de parametro (?paramType=) -> caso de uso. En el real, el equivalente es el registro de tipos del backend.
-LOAD_USE_CASES = {config.PARAM_TYPE: LoadOpexHomeLoanParamsUseCase}
-GET_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanParamsUseCase}
-AUDIT_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanAuditUseCase}
+LOAD_USE_CASES = {config.PARAM_TYPE: LoadOpexHomeLoanParamsUseCase,
+                  config.CWP_PARAM_TYPE: LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase}
+GET_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanParamsUseCase,
+                 config.CWP_PARAM_TYPE: GetCurrentWeightedProfitabilityHomeLoanParamsUseCase}
+AUDIT_USE_CASES = {config.PARAM_TYPE: GetOpexHomeLoanAuditUseCase,
+                   config.CWP_PARAM_TYPE: GetCurrentWeightedProfitabilityHomeLoanAuditUseCase}
+
+
+def _repo(repo, pt):
+    """`repo` es un repositorio unico (compatible con el piloto) o un dict {paramType: repositorio} (dependencies.build_repositories)."""
+    return repo[pt] if isinstance(repo, dict) else repo
 
 
 def _param_type(query):
@@ -28,14 +39,16 @@ def _param_type(query):
 
 def get_params(repo, query):
     try:
-        return 200, GET_USE_CASES[_param_type(query)](repo).execute(query)
+        pt = _param_type(query)
+        return 200, GET_USE_CASES[pt](_repo(repo, pt)).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
 
 def get_audit(repo, query):
     try:
-        return 200, AUDIT_USE_CASES[_param_type(query)](repo).execute(query)
+        pt = _param_type(query)
+        return 200, AUDIT_USE_CASES[pt](_repo(repo, pt)).execute(query)
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
 
@@ -71,5 +84,5 @@ def load_params(repo, query, headers, body):
     except InvalidRequest as exc:
         return 400, {"error": str(exc)}
     user = headers.get("x-usuario") or config.env("SANDBOX_DEFAULT_USER", "usuario.ficticio")
-    result = LOAD_USE_CASES[pt](repo).execute(data, name, user)
+    result = LOAD_USE_CASES[pt](_repo(repo, pt)).execute(data, name, user)
     return (200 if result.ok else 422), result.to_dict()

@@ -4,8 +4,8 @@ Registra el blueprint del parametro OPEX Vivienda. En el real el nivel de autori
 import azure.functions as func
 
 from api import opex_home_loan_blueprint
-from dependencies import build_repository
+from dependencies import build_repositories
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.ANONYMOUS)
-opex_home_loan_blueprint.init(build_repository())
+opex_home_loan_blueprint.init(build_repositories())
 app.register_functions(opex_home_loan_blueprint.bp)

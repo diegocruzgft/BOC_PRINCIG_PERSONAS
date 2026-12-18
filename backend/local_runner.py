@@ -12,7 +12,7 @@ from urllib.parse import parse_qsl, urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import config  # noqa: E402
 from api.opex_home_loan_controller import get_audit, get_params, load_params  # noqa: E402
-from dependencies import build_repository  # noqa: E402
+from dependencies import build_repositories  # noqa: E402
 
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "front", "sandbox")
 
@@ -47,8 +47,10 @@ def make_handler(repo):
             if u.path == "/api/load-params":
                 headers = {k.lower(): v for k, v in self.headers.items()}
                 return self._send(*load_params(repo, dict(parse_qsl(u.query)), headers, body))
-            if u.path == "/sandbox/reset" and hasattr(repo, "reset"):
-                repo.reset()
+            if u.path == "/sandbox/reset":
+                for r in (repo.values() if isinstance(repo, dict) else [repo]):
+                    if hasattr(r, "reset"):
+                        r.reset()
                 return self._send(200, {"ok": True})
             self._send(404, {"error": "no encontrado"})
 
@@ -61,7 +63,7 @@ def make_handler(repo):
 
 def serve(repo=None, port=None):
     port = int(config.env("RUNNER_PORT", "8077")) if port is None else port
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repo or build_repository()))
+    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(repo or build_repositories()))
 
 
 if __name__ == "__main__":

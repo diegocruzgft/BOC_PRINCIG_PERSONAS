@@ -39,4 +39,4 @@ export const RP_ACTUAL_VIVIENDA_DEFINITION /* : ParameterDefinition */ = {
   ],
 };
 // Si el cargue de Excel del front real valida columnas con excelColumns, la validacion de escala (S020-2) y de ponderacion
-// (S020-3) NO se hace en el front: la hace el backend (rp_actual_domain.validate_file) y el SP.
+// (S020-3) NO se hace en el front: la hace el backend (LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase, validate_file); el SP no valida negocio.
