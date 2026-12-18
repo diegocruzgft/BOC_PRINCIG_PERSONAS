@@ -6,7 +6,7 @@ import unittest
 import support as s
 from application.use_cases.load_viv_opex_use_case import GRID_ID, LoadVivOpexUseCase
 from domain.entities.parameters_home_loan.viv_opex import VivOpex
-from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
+from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository
 from infrastructure.repositories.viv_opex_repository import VivOpexRepository
 from utils.errors import AppError
 
@@ -123,7 +123,7 @@ class VivOpexRepositoryTest(unittest.TestCase):
 
 class LoadVivOpexUseCaseTest(unittest.TestCase):
     def setUp(self):
-        self.repo = InMemoryOpexHomeLoanRepository()
+        self.repo = InMemoryVivOpexRepository()
         self.use_case = LoadVivOpexUseCase(self.repo)
 
     def run_case(self, data, user="ana.ficticia", case="opex"):

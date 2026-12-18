@@ -7,13 +7,13 @@ import urllib.error
 import urllib.request
 
 import support as s
-from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
+from infrastructure.repositories.in_memory_viv_opex_repository import InMemoryVivOpexRepository
 import local_runner
 
 
 class FixturesTest(unittest.TestCase):
     def run_file(self, name):
-        return s.load(InMemoryOpexHomeLoanRepository(), s.fixture(name))
+        return s.load(InMemoryVivOpexRepository(), s.fixture(name))
 
     def test_valido(self):
         r = self.run_file("opex_vivienda_valido.xlsx")
@@ -47,7 +47,7 @@ class FixturesTest(unittest.TestCase):
 class HttpRunnerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.srv = local_runner.serve(InMemoryOpexHomeLoanRepository(), port=0)
+        cls.srv = local_runner.serve(InMemoryVivOpexRepository(), port=0)
         cls.base = "http://127.0.0.1:%d" % cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
@@ -86,9 +86,9 @@ class HttpRunnerTest(unittest.TestCase):
 
         payload = json.dumps({"fileName": "b64.xlsx", "contentBase64": base64.b64encode(s.fixture("opex_vivienda_columna_adicional.xlsx")).decode()}).encode()
         st, out = self.call("POST", "/api/load-params" + q, payload, {"Content-Type": "application/json"})
-        self.assertEqual((st, out["registros_cargados"], out["registros_reemplazados"]), (200, 5, 36))
-        st, audit = self.call("GET", "/api/get-audit" + q)
-        self.assertEqual([a["resultado"] for a in audit["items"]], ["EXITOSO", "EXITOSO", "RECHAZADO"])
+        self.assertEqual((st, out["registros_cargados"]), (200, 5))
+        self.assertEqual(self.call("GET", "/api/get-params" + q)[1]["total"], 5)   # reemplazo total
+        self.assertEqual(self.call("GET", "/api/get-audit" + q)[0], 404)            # la HU no exige auditoria: no hay get-audit
 
     def test_sin_endpoints_de_edicion_ni_borrado(self):
         for method in ("PUT", "DELETE", "PATCH"):
