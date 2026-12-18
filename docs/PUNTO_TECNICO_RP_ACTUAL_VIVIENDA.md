@@ -10,16 +10,16 @@
 ## Supuestos aplicados (todos pendientes de validar con el negocio, Wilson Moreno)
 | Código | Supuesto | Dónde está / cómo apagarlo |
 | --- | --- | --- |
-| S0 | Mensaje de duplicado con los 5 campos de la llave, separados por « - » | `DUP_MESSAGE` en `load_opex_home_loan_params_use_case.py` (compartida con el piloto) |
-| S020-1 | Solo cargue Excel, reemplazo total, sin edición manual | No hay endpoints de edición/borrado; `replace_all` atómico |
-| S020-2 | Escala: ordenar por `Rango_inferior_RP_actual` dentro de cada Clúster y Rango_cluster y rechazar repetidos (estrictamente creciente, **por confirmar**) | `config.cwp_flags()`: `escala_estricta` (true) y `escala_agrupar_por` (`["cluster","rango_cluster"]`); solo en el caso de uso (el SP no valida negocio) |
+| S0 v2 | Mensaje de duplicado oficial para SP nuevos: `El registro que intenta cargar ya existe para la llave Segmento=…, Línea=…, Rango inferior RP actual=…, Clúster=…, Rango clúster=…` (5 campos en orden de la HU) | Lo arma el SP (pasos 10 y 11, CONCAT); el caso de uso solo lo reconoce por el prefijo (`DUP_PREFIX`) |
+| S020-1 | Solo cargue Excel, reemplazo total, sin edición manual | No hay endpoints de edición/borrado; `merge(truncate=True)` atómico (transacción del SP) |
+| S020-2 | Escala: ordenar por `Rango_inferior_RP_actual` dentro de cada Clúster y Rango_cluster y rechazar repetidos (estrictamente creciente, **por confirmar**) | `config.cwp_flags()`: `escala_estricta` (true) y `escala_agrupar_por` (`["cluster","rango_cluster"]`); solo en el caso de uso (el SP real no la cubre) |
 | S020-3 | Ponderación actual + nueva = 100 por fila, tolerancia 0,0001, rechazo con la fila | flags `validar_ponderacion`, `ponderacion_tolerancia`; solo en el caso de uso |
 | S020-4 | Objetos de backend corresponden a `CONFIG_JSON_CWP` + Línea | `CONFIG_JSON_RP_ACTUAL_VIVIENDA` (`VALID_COLUMNS`) |
-| S020-5 | Rango de -9999999999 a 100 aceptado tal cual (**por confirmar**) | flags `rango_inferior_min`, `rango_inferior_max`; columna `DECIMAL(15,4)`; sin CHECK en la base para que siga siendo conmutable |
+| S020-5 | Rango de -9999999999 a 100 aceptado tal cual (**por confirmar**) | paso 5 del SP (constantes -9999999999 % a 100 %, 4 decimales); **ya no es conmutable** (decisión de la alineación al SP real); columna `DECIMAL(16,6)` en fracción; sin CHECK en la base |
 | S020-6 | **No** se valida Piso <= Techo (**por confirmar**) | flag `validar_piso_le_techo` (false); solo en el caso de uso |
 
 Las banderas se cambian con `RP_ACTUAL_FLAGS_JSON='{"escala_estricta": false, "validar_piso_le_techo": true}'` (JSON parcial; ver `.env.example`).
-Interpretaciones propias, no inventos de reglas: los porcentajes se guardan como **puntos porcentuales** (12.5 = 12,5 %; 0.125 = 0,125 %), igual que el piloto; la tolerancia 0,0001 está en esas mismas unidades; `-100%` a `100%` de Piso se toma de la tabla de campos; Clúster y Rango_cluster se validan contra sus catálogos pero **no** entre sí (no hay regla en la HU).
+Interpretaciones propias, no inventos de reglas: el Excel y la API usan **puntos porcentuales** (12.5 = 12,5 %; 0.125 = 0,125 %), y el SP los guarda como fracción (patrón real: se quita `%`, coma a punto y se divide entre 100; también acepta coma decimal); la tolerancia 0,0001 está en esas mismas unidades; `-100%` a `100%` de Piso se toma de la tabla de campos; Clúster y Rango_cluster se validan contra sus catálogos pero **no** entre sí (no hay regla en la HU).
 
 ## Reestimación del esfuerzo (roadmap: 6 h, subestimadas)
 Desglose razonado a partir de lo construido aquí (horas de ingeniería, sin contar acceso al banco ni espera de respuestas del negocio):

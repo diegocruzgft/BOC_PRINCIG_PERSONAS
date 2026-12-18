@@ -32,6 +32,6 @@ Detalles: `docs/GUIA_PRUEBAS_MANUALES.md`, `docs/CAMBIOS_POR_CAPA.md`, `docs/PUN
 ## HU VIV_020 RP Actual Vivienda (Ola 5, rama `feature/SF-216-171226-ola5`)
 Segundo tipo de parámetro sobre el mismo molde: `paramType=rp_actual_vivienda` (9 columnas; llave Segmento + Línea + Rango_inferior_RP_actual + Clúster +
 Rango_cluster; escala S020-2; ponderación S020-3). Pantalla: `http://127.0.0.1:8077/rp_actual.html`. Las validaciones por confirmar se activan en
-`backend/config.py` (`cwp_flags()`, `RP_ACTUAL_FLAGS_JSON`; las aplica el caso de uso, no la base). **73 pruebas** `unittest` (34 piloto + 39 RP Actual), 8 Excel ficticios
-(`python3 tests/fixtures/generate_fixtures_rp_actual.py`). SQL `db/sql/20..25_*.sql` **no ejecutado**. Detalle: `docs/PUNTO_TECNICO_RP_ACTUAL_VIVIENDA.md`
+`backend/config.py` (`cwp_flags()`, `RP_ACTUAL_FLAGS_JSON`; las aplica el caso de uso, no la base; rangos, catálogos y duplicados S0 v2 los valida el SP alineado al patrón real de 14 pasos). **87 pruebas** `unittest`, 8 Excel ficticios
+(`python3 tests/fixtures/generate_fixtures_rp_actual.py`). SQL `db/sql/20..24_*.sql` **no ejecutado**. Detalle: `docs/PUNTO_TECNICO_RP_ACTUAL_VIVIENDA.md`
 (modelado, supuestos, reestimación, preguntas abiertas), `docs/CAMBIOS_POR_CAPA_RP_ACTUAL.md`, `docs/GUIA_PRUEBAS_MANUALES_RP_ACTUAL.md`.
