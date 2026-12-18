@@ -2,7 +2,7 @@
 
 Fuente: Kora, nodo `par_metros_pricing_personas_historias_de`, slot `supuestos_triage_sf216` y la sección «Supuestos aplicados
 (triage SF-216)» de cada `hu_viv_0xx`. **Todos están pendientes de validar con el negocio (Wilson Moreno)**; se construyó con
-ellos y cada uno queda trazado en el código (`backend/mpp_opex/specs.py`, comentarios `S0xx`) y aquí. Si el negocio rechaza uno,
+ellos y cada uno queda trazado en el código (los casos de uso y repositorios de `backend/`, comentarios `S0xx`) y aquí. Si el negocio rechaza uno,
 se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`).
 
 ## Supuestos comunes a toda la Ola 2
@@ -11,7 +11,7 @@ se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`)
 | S0 | Mensaje de duplicado: `El registro que intenta cargar ya existe para la llave <valores de la llave separados por " - ">` | constante `DUP_MESSAGE` (`domain.py`); SQL generado |
 | Ola 2-A | Cada cargue exitoso **reemplaza todo** el parámetro de Vivienda; duplicados validados **solo dentro del archivo** | `replace_all` (adaptadores), `SP_MERGE_*` |
 | Ola 2-B | Porcentajes como **decimal (fracción) con 4 decimales**: `0.125` = 12,5 %. Se acepta la celda numérica `0.125` (así guarda Excel un 12,5 %), el texto `0.125` y el texto `12.5%`. Un número sin `%` fuera del rango se **rechaza** (no se reinterpreta como puntos). Decimales sobrantes: se **rechazan** (única excepción, VIV_019: se **redondean** porque su HU dice «redondeo a 4 decimales») | `parse_pct` (`domain.py`), `PCT_MAX_DECIMALS` |
-| Ola 2-C | VIV_021 (Cumplimiento_RO, va con la RO) y VIV_022 (Ajuste_Cumplimiento_RO) son **parámetros distintos** | specs distintos |
+| Ola 2-C | VIV_021 (Cumplimiento_RO, va con la RO) y VIV_022 (Ajuste_Cumplimiento_RO) son **parámetros distintos** | entidades, repositorios y casos de uso distintos |
 | Ola 2-D (decisión de diseño) | Igual que el piloto VIV_018: **cada HU es un tipo de parámetro nuevo** con su tabla, vista y SP, porque sus columnas difieren de las de Libre Inversión. Pendiente de confirmar por las personas (ver `PUNTO_TECNICO_OLA2.md`) | un `ParamSpec` por HU |
 | Ola 2-E | Nombres de columna del Excel **tal cual la HU** (guion bajo, «Línea» con tilde; comparación sensible a mayúsculas, tras recortar espacios y normalizar Unicode); celda vacía = valor ausente; catálogos sin distinguir mayúsculas, se guarda la escritura del catálogo | `config.valid_columns`, `validate_file` |
 | Ola 2-F | Booleano (Subrogación): se acepta `Sí`, `Si`, `No` (sin distinguir mayúsculas ni tildes) y los booleanos de Excel; se muestra `Sí`/`No` | `parse_bool` |
@@ -20,7 +20,7 @@ se ajusta en el spec del parámetro y se regenera el SQL y el snippet (`tools/`)
 ## Preguntas abiertas (no se inventó respuesta: se construyó con la opción configurable y se dejó trazada)
 | ID | Pregunta | HU | Cómo quedó |
 |---|---|---|---|
-| Q-O2-1 | Los porcentajes ¿se guardan y cargan como fracción (0.125) o como puntos (12.5) como el piloto VIV_018 (`OPEX_EA` de 0 a 100)? El supuesto de la petición («decimal con 4 decimales») y S016-3 / S015-2 («decimal de 0 a 1») se aplicaron como **fracción**; el piloto se dejó **tal cual** (puntos) | todas | `kind='pct'` frente a `'pct_points'` en `specs.py` |
+| Q-O2-1 | Los porcentajes ¿se guardan y cargan como fracción (0.125) o como puntos (12.5) como el piloto VIV_018 (`OPEX_EA` de 0 a 100)? El supuesto de la petición («decimal con 4 decimales») y S016-3 / S015-2 («decimal de 0 a 1») se aplicaron como **fracción**; el piloto se dejó **tal cual** (puntos) | todas | `FRAC` frente a `parse_pct_points` en los casos de uso de cargue |
 | Q-O2-2 | Encabezado «Cluster» (sin tilde, VIV_022) frente a «Clúster» (con tilde, VIV_021): se usó el de cada HU tal cual. ¿Deben ser iguales? | 022, 021 | `CONFIG_JSON_<TIPO>` permite cambiarlo sin código |
 
 ## VIV_016 CoR por PI Vivienda
@@ -58,7 +58,7 @@ Preguntas abiertas VIV_015: **Q-O2-1** (fracción o puntos). **Q-015-1**: la inc
 | S019-2 | Duplicados validados **solo dentro del archivo** (no «contra lo ya cargado», porque el archivo reemplaza todo) | prueba `test_s019_2_...` |
 | S019-3 | El valor se guarda con su signo tal como viene (-100 % a 100 %, 4 decimales); si es ingreso o egreso lo interpreta el cálculo | `kind='pct'`, rango -1..1 |
 | Redondeo | Esta HU dice «redondeo a 4 decimales»: se **redondea** (mitad hacia arriba, antes de validar el rango) en lugar de rechazar los decimales sobrantes como en las demás HU | `Col.round4=True` |
-| Plazo | `Rango_plazo_inferior`: «Producto/plazos (VIV_012)»; se valida contra `PRODUCTO_PLAZOS` del producto `PRODUCTO_VIVIENDA` (por defecto `VIVIENDA`), igual que el piloto VIV_018 | `Col.plazo_de_producto` |
+| Plazo | `Rango_plazo_inferior`: «Producto/plazos (VIV_012)»; se valida contra `PRODUCTO_PLAZOS` del producto `PRODUCTO_VIVIENDA` (por defecto `VIVIENDA`), igual que el piloto VIV_018 | `HomeLoanParamColumn.plazo_de_producto` |
 | Orden y filtros | Segmento y Línea alfabético; Plazo y Monto numérico; todo ascendente; filtros por los 4 campos | `ParamSpec.sort` |
 | Construcción | «Extender `oie` de LI a VIVIENDA, con Excel y solo lectura»: aquí tipo nuevo `otros_ing_egr_vivienda` | — |
 
@@ -68,7 +68,7 @@ Preguntas abiertas VIV_019: **Q-O2-1** (fracción o puntos). **Q-019-1**: el red
 | ID | Supuesto aplicado | Dónde |
 |---|---|---|
 | S0 | Duplicado con los 9 campos de la llave (Segmento - Línea - Destino - Tipo tasa - Rango_score_inferior - Rango_monto_inferior - Rango_plazo_inferior - Clúster - Rango_clúster) | `key_text` |
-| S021-1 | **Cumplimiento_RO (esta HU) y Ajuste_Cumplimiento_RO (VIV_022) son parámetros distintos.** Cumplimiento_RO viaja junto con la RO (como `ctp` de LI); el ajuste es VIV_022 (como `actp`) | spec `RO_VIVIENDA` sin columna de ajuste; prueba `test_s021_1_...` |
+| S021-1 | **Cumplimiento_RO (esta HU) y Ajuste_Cumplimiento_RO (VIV_022) son parámetros distintos.** Cumplimiento_RO viaja junto con la RO (como `ctp` de LI); el ajuste es VIV_022 (como `actp`) | `TargetProfitabilityHomeLoan` sin columna de ajuste; prueba `test_s021_1_...` |
 | S021-2 | **Reemplazo total** del parámetro de Vivienda en cada cargue (se descarta «por producto»: no hay campo Producto) | `replace_all`, SP |
 | S021-3 | Sin validación de coherencia entre rangos; solo la llave única (como LI) | prueba `test_s021_3_...` |
 | Tipos | Score y plazo: entero de 0 a 1000; monto: entero ≥ 0 (el plazo no se valida contra PRODUCTO_PLAZOS: la HU solo da 0-1000); Rentabilidad_objetivo y Cumplimiento_RO: -100 % a 100 %, decimal con 4 decimales | `Col` |

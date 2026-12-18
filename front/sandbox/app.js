@@ -1,5 +1,5 @@
 // Pantalla del SANDBOX: grilla (10 por pagina, filtros por campo) + cargue Excel contra el runner local, para cualquiera de
-// los parametros descritos por GET /sandbox/meta (misma fuente que el backend: specs.py). Si el parametro permite edicion
+// los parametros descritos por GET /sandbox/meta (misma fuente que el backend: clases de cada parametro). Si el parametro permite edicion
 // manual (VIV_014) cada fila trae un boton Editar que llama PUT /api/update-param.
 // Mismo origen que el runner (sin CORS). Se escribe con textContent (sin innerHTML) para no inyectar HTML.
 let meta = [], cur = null, page = 1, totalPages = 1;
