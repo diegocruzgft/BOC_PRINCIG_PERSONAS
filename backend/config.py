@@ -60,7 +60,8 @@ CWP_KEY_FIELDS = ("segmento", "linea", "rango_inferior", "cluster", "rango_clust
 CWP_TEXT_FIELDS = ("segmento", "linea", "cluster", "rango_cluster")
 CWP_PCT_FIELDS = ("rango_inferior", "piso", "techo", "pond_actual", "pond_nuevo")
 
-# UNICO LUGAR PARA ACTIVAR/DESACTIVAR las validaciones "por confirmar" (S020-2, S020-5, S020-6): cwp_flags().
+# UNICO LUGAR PARA ACTIVAR/DESACTIVAR las validaciones "por confirmar" que NO cubre el SP (S020-2, S020-3, S020-6): cwp_flags().
+# El rango S020-5 y los decimales los valida el SP (paso 5, constantes en SQL) y ya no son configurables aqui.
 # Cada bandera se puede sobreescribir con la variable de entorno RP_ACTUAL_FLAGS_JSON (JSON parcial), p. ej.
 #   RP_ACTUAL_FLAGS_JSON='{"escala_estricta": false, "validar_piso_le_techo": true}'
 # Se leen en cada llamada (no al importar) para que las pruebas puedan cambiarlas. Las aplica SOLO el caso de uso.
@@ -73,12 +74,8 @@ CWP_DEFAULT_FLAGS = {
     # S020-3: ponderacion actual + nueva = 100 (en puntos porcentuales) con tolerancia 0,0001.
     "validar_ponderacion": True,
     "ponderacion_tolerancia": "0.0001",
-    # S020-5 (POR CONFIRMAR): rango aceptado de Rango_inferior_RP_actual, tal como esta en la HU.
-    "rango_inferior_min": "-9999999999",
-    "rango_inferior_max": "100",
     # S020-6 (POR CONFIRMAR): NO se agrega Piso <= Techo. Poner true para activarla.
     "validar_piso_le_techo": False,
-    "decimales": 4,
 }
 
 
@@ -88,8 +85,6 @@ def cwp_flags():
     if raw:
         out.update(json.loads(raw))
     out["ponderacion_tolerancia"] = Decimal(str(out["ponderacion_tolerancia"]))
-    out["rango_inferior_min"] = Decimal(str(out["rango_inferior_min"]))
-    out["rango_inferior_max"] = Decimal(str(out["rango_inferior_max"]))
     return out
 
 

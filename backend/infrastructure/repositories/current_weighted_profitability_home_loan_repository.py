@@ -1,26 +1,29 @@
 """CurrentWeightedProfitabilityHomeLoanRepository: acceso a datos SQL Server (pyodbc) del parametro RP Actual Vivienda.
-SOLO accede a datos: NO valida negocio (escala, ponderacion, rangos y catalogos son del caso de uso) y no conoce HTTP ni
-casos de uso. Devuelve entidades de dominio. ESCRITO Y NO EJECUTADO: no hay SQL Server ni pyodbc en el entorno.
+SOLO accede a datos: NO valida negocio (los pasos 1 a 11 del SP los hace el SP; escala, ponderacion y Piso<=Techo, por
+confirmar, son del caso de uso) y no conoce HTTP ni casos de uso. Devuelve entidades de dominio. ESCRITO Y NO EJECUTADO: no hay SQL Server ni pyodbc en el entorno.
 Reutiliza por nombre la conexion y _like de opex_home_loan_repository.py (misma conexion por variables de entorno).
-Metodos: get_all, get_catalogs, get_last_load, get_audit, replace_all (llama SP_MERGE_VIV_TASAS_RNTB_PND_CT), log_rejection.
+Metodos: get_all, get_last_load, get_audit, merge (llama SP_MERGE_VIV_TASAS_RNTB_PND_CT con @items_json y @truncate, interpreta
+ok/message y escribe la auditoria app-side), log_rejection (auditoria de un rechazo previo al SP, p. ej. estructura del Excel).
 El doble de pruebas en memoria (in_memory_current_weighted_profitability_home_loan_repository.py) implementa esta interfaz."""
-import json
+import logging
+from datetime import datetime, timezone
 from typing import List, Optional, Tuple
 
 import config
 from domain.entities.parameters_home_loan.current_weighted_profitability_home_loan import CurrentWeightedProfitabilityHomeLoan
 from domain.entities.parameters_home_loan.current_weighted_profitability_home_loan_audit import CurrentWeightedProfitabilityHomeLoanAudit
-from domain.entities.parameters_home_loan.home_loan_catalogs import CurrentWeightedProfitabilityCatalogs
+from domain.entities.parameters_home_loan.sp_load_result import SpLoadResult
 from domain.exceptions import RepositoryError
 from infrastructure.repositories.opex_home_loan_repository import OpexHomeLoanRepository, _like
 
+log = logging.getLogger(__name__)
 AUDIT_TABLE = "ADMMPP.TBL_VIV_AUD_TASAS_RNTB_PND_CT"
 # Mapeo explicito (columna fisica -> atributo del dominio), en el orden del SELECT
 _COLUMNS = (("STR_SEGMENTO", "segmento"), ("STR_LINEA", "linea"), ("NUM_RANGO_INFERIOR_RP_ACTUAL", "rango_inferior"),
             ("STR_CLUSTER", "cluster"), ("STR_RANGO_CLUSTER", "rango_cluster"), ("NUM_PISO_RP_ACTUAL", "piso"),
             ("NUM_TECHO_RP_ACTUAL", "techo"), ("NUM_POND_PORTAFOLIO_ACTUAL", "pond_actual"),
-            ("NUM_POND_PORTAFOLIO_NUEVO", "pond_nuevo"), ("DTM_FECHA_CARGUE", "fecha_cargue"),
-            ("STR_USUARIO_CARGUE", "usuario_cargue"))
+            ("NUM_POND_PORTAFOLIO_NUEVO", "pond_nuevo"), ("DTM_FECHA_CREACION", "fecha_cargue"),
+            ("STR_USUARIO_CREACION", "usuario_cargue"))
 _AUDIT_COLUMNS = (("NUM_ID_AUDITORIA", "id"), ("DTM_FECHA_HORA", "fecha_hora"), ("STR_USUARIO", "usuario"),
                   ("STR_RESULTADO", "resultado"), ("STR_NOMBRE_ARCHIVO", "nombre_archivo"),
                   ("NUM_REGISTROS_NUEVOS", "registros_nuevos"), ("NUM_REGISTROS_ANTERIORES", "registros_anteriores"),
@@ -37,34 +40,37 @@ class CurrentWeightedProfitabilityHomeLoanRepository:
         with self._connect() as cn:
             return cn.cursor().execute(sql, params).fetchall()
 
-    def get_catalogs(self) -> CurrentWeightedProfitabilityCatalogs:
-        names = lambda t: [r[0] for r in self._all("SELECT STR_NOMBRE FROM ADMMPP.%s WHERE BLN_ACTIVO = 1" % t)]  # noqa: E731
-        return CurrentWeightedProfitabilityCatalogs(names("TBL_SEGMENTOS"), names("TBL_VIV_LINEAS_CREDITO"),
-                                                    names("TBL_CLUSTERS"), names("TBL_RANGOS_CLUSTER"))
-
-    def replace_all(self, records: List[CurrentWeightedProfitabilityHomeLoan], user: str,
-                    file_name: str) -> CurrentWeightedProfitabilityHomeLoanAudit:
-        """Reemplazo TOTAL en una sola transaccion (SP). Lanza RepositoryError sin dejar cambios."""
-        payload = json.dumps([{"STR_SEGMENTO": r.segmento, "STR_LINEA": r.linea,
-                               "NUM_RANGO_INFERIOR_RP_ACTUAL": float(r.rango_inferior), "STR_CLUSTER": r.cluster,
-                               "STR_RANGO_CLUSTER": r.rango_cluster, "NUM_PISO_RP_ACTUAL": float(r.piso),
-                               "NUM_TECHO_RP_ACTUAL": float(r.techo), "NUM_POND_PORTAFOLIO_ACTUAL": float(r.pond_actual),
-                               "NUM_POND_PORTAFOLIO_NUEVO": float(r.pond_nuevo)} for r in records])
+    def merge(self, items_json: str, truncate: bool, user: str, file_name: str, processed_at) -> SpLoadResult:
+        """Llama el SP (una sola transaccion dentro del SP) y audita con su ok/message. Lanza RepositoryError solo si
+        la llamada falla (conexion); un rechazo de negocio NO es excepcion: vuelve como ok=False y message."""
         try:
             with self._connect() as cn:
-                row = cn.cursor().execute(
-                    "EXEC ADMMPP_PR.SP_MERGE_VIV_TASAS_RNTB_PND_CT @JSON=?, @USUARIO=?, @NOMBRE_ARCHIVO=?",
-                    (payload, user, file_name)).fetchone()
-            return CurrentWeightedProfitabilityHomeLoanAudit(fecha_hora=row[2], usuario=user, resultado="EXITOSO",
-                                                             nombre_archivo=file_name, registros_nuevos=row[0],
-                                                             registros_anteriores=row[1])
-        except Exception as exc:  # el SP hizo ROLLBACK
+                previous = cn.cursor().execute("SELECT COUNT(*) FROM ADMMPP.TBL_VIV_TASAS_RENTAB_POND_ACT").fetchone()[0]
+                row = cn.cursor().execute("EXEC ADMMPP_PR.SP_MERGE_VIV_TASAS_RNTB_PND_CT @items_json=?, @truncate=?",
+                                          (items_json, 1 if truncate else 0)).fetchone()
+        except Exception as exc:
             raise RepositoryError(str(exc))
+        result = SpLoadResult(ok=bool(row[0]), message=row[1], insertados=row[2], actualizados=row[3], afectados=row[4],
+                              registros_anteriores=previous, fecha_hora=processed_at)
+        try:  # la auditoria no debe tapar el resultado del SP (que ya hizo su commit o rollback)
+            self._audit_row(user, file_name, processed_at, result)
+        except Exception:
+            log.exception("No se pudo escribir la auditoria del cargue")
+        return result
+
+    def _audit_row(self, user, file_name, processed_at, result: SpLoadResult):
+        with self._connect() as cn:
+            cn.cursor().execute(
+                "INSERT INTO %s (DTM_FECHA_HORA, STR_USUARIO, STR_RESULTADO, STR_NOMBRE_ARCHIVO, NUM_REGISTROS_NUEVOS, "
+                "NUM_REGISTROS_ANTERIORES, STR_DETALLE) VALUES (?, ?, ?, ?, ?, ?, ?)" % AUDIT_TABLE,
+                (processed_at, user, "EXITOSO" if result.ok else "RECHAZADO", file_name,
+                 result.insertados if result.ok else None, result.registros_anteriores if result.ok else None,
+                 None if result.ok else (result.message or "")[:2000]))
 
     def log_rejection(self, user: str, file_name: str, detail: str) -> None:
-        with self._connect() as cn:
-            cn.cursor().execute("EXEC ADMMPP_PR.SP_MERGE_VIV_RECHAZ_TRPA @USUARIO=?, @NOMBRE_ARCHIVO=?, @DETALLE=?",
-                                (user, file_name, detail))
+        """Auditoria de un rechazo que ocurre ANTES de llamar al SP (estructura del archivo, reglas por confirmar)."""
+        self._audit_row(user, file_name, datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None),
+                        SpLoadResult(ok=False, message=detail))
 
     def get_all(self, filters: dict, page: int, page_size: int) -> Tuple[List[CurrentWeightedProfitabilityHomeLoan], int]:
         """filters: segmento, linea, cluster, rango_cluster (None = sin filtro; contiene, sin distinguir mayusculas).

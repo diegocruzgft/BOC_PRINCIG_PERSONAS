@@ -39,4 +39,6 @@ export const RP_ACTUAL_VIVIENDA_DEFINITION /* : ParameterDefinition */ = {
   ],
 };
 // Si el cargue de Excel del front real valida columnas con excelColumns, la validacion de escala (S020-2) y de ponderacion
-// (S020-3) NO se hace en el front: la hace el backend (LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase, validate_file); el SP no valida negocio.
+// (S020-3) NO se hace en el front: la hace el backend (LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase, check_business_rules).
+// Rangos, catalogos y duplicados (mensaje S0 v2 "El registro que intenta cargar ya existe para la llave ...") los valida el SP y el
+// front solo muestra el mensaje que devuelve la API (sin textos fijos).

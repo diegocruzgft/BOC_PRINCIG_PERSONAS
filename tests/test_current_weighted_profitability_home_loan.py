@@ -1,5 +1,6 @@
-"""HU-VIV_020 RP Actual Vivienda: validaciones (estructura, rangos, duplicado S0, escala S020-2, ponderacion S020-3,
-Piso<=Techo S020-6 apagada), banderas, consulta (CA1, CA3, CA4), reemplazo total, Excel ficticios y HTTP real."""
+"""HU-VIV_020 RP Actual Vivienda: estructura del archivo (caso de uso), validaciones del SP (doble en memoria: mismo orden,
+mismos mensajes, duplicado S0 v2), reglas por confirmar del caso de uso (escala S020-2, ponderacion S020-3, Piso<=Techo S020-6
+apagada) y sus banderas, consulta (CA1, CA3, CA4), reemplazo total, Excel ficticios y HTTP real."""
 import json
 import os
 import threading
@@ -14,7 +15,9 @@ import config
 import local_runner
 from api import opex_home_loan_controller as handlers
 from application.use_cases.load_current_weighted_profitability_home_loan_params_use_case import (
-    LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase, check_escala, parse_pct, validate_file)
+    LoadCurrentWeightedProfitabilityHomeLoanParamsUseCase, check_escala, read_items, to_decimal)
+from datetime import datetime
+from infrastructure.repositories import in_memory_sp_merge_viv_tasas_rntb_pnd_ct as sp
 from infrastructure.repositories.in_memory_current_weighted_profitability_home_loan_repository import \
     InMemoryCurrentWeightedProfitabilityHomeLoanRepository as InMemoryRpActualRepository
 from infrastructure.repositories.in_memory_opex_home_loan_repository import InMemoryOpexHomeLoanRepository
@@ -22,6 +25,15 @@ from xlsx_writer import build_xlsx
 from fixtures.generate_fixtures_rp_actual import COLS
 
 S1, L1, C1, R1 = "SEG_FICTICIO_A", "LINEA_FICTICIA_1", "CLUSTER_FICTICIO_1", "RANGO_CLUSTER_FICTICIO_A"
+DUP = "El registro que intenta cargar ya existe para la llave "
+
+
+def dup_msg(seg=S1, lin=L1, rango="0", cl=C1, rc=R1):
+    return "%sSegmento=%s, Línea=%s, Rango inferior RP actual=%s, Clúster=%s, Rango clúster=%s" % (DUP, seg, lin, rango, cl, rc)
+
+
+def msgs(result):
+    return [e["mensaje"] for e in result.errors]
 
 
 def rrow(seg=S1, lin=L1, rango=0, cl=C1, rc=R1, piso=-5, techo=5, pa=60, pn=40):
@@ -41,14 +53,14 @@ def flags_env(**kw):
     return mock.patch.dict(os.environ, {"RP_ACTUAL_FLAGS_JSON": json.dumps(kw)})
 
 
-class ParsePctTest(unittest.TestCase):
+class ToDecimalTest(unittest.TestCase):
     def test_formatos(self):
-        for v, exp in ((12.5, "12.5"), ("12.5", "12.5"), ("12.5%", "12.5"), (5, "5"), ("-100", "-100")):
-            self.assertEqual(parse_pct(v, Decimal(-100), Decimal(100), 4)[0], Decimal(exp))
+        for v, exp in ((12.5, "12.5"), ("12.5", "12.5"), ("12.5%", "12.5"), ("12,5", "12.5"), (5, "5"), ("-100", "-100")):
+            self.assertEqual(to_decimal(v), Decimal(exp), v)
 
-    def test_rechazos(self):
-        for v in ("12,5", "abc", True, None, "", 101, -100.1, 1.23456):
-            self.assertIsNotNone(parse_pct(v, Decimal(-100), Decimal(100), 4)[1], v)
+    def test_no_numericos(self):
+        for v in ("abc", True, None, "", "1.2.3"):
+            self.assertIsNone(to_decimal(v), v)
 
 
 class EstructuraTest(unittest.TestCase):
@@ -62,9 +74,20 @@ class EstructuraTest(unittest.TestCase):
         self.assertEqual(s.codes(run(rxlsx([]))), ["ESTRUCTURA_INVALIDA"])
         self.assertEqual(s.codes(run(b"no es un xlsx")), ["ESTRUCTURA_INVALIDA"])
 
-    def test_valor_ausente_y_fuera_de_catalogo(self):
+    def test_valor_ausente_lo_rechaza_el_sp(self):
         r = run(rxlsx([rrow(seg="NO_EXISTE", cl="CL_X", rc="RC_X", pa=None)]))
-        self.assertEqual(sorted(s.codes(r)), ["FUERA_DE_CATALOGO"] * 3 + ["VALOR_AUSENTE"])
+        self.assertEqual(s.codes(r), ["VALIDACION_SP"])
+        self.assertEqual((msgs(r), r.errors[0]["fila"]), ([sp.MSG_REQUIRED], None))   # paso 4 antes que los catalogos (7 y 8)
+
+    def test_catalogos_no_encontrados_una_lista_por_paso_en_orden(self):
+        r = run(rxlsx([rrow(seg="NO_EXISTE", lin="LIN_X", cl="CL_X", rc="RC_X"), rrow(seg="otro_x", rango=1)]))
+        self.assertEqual(msgs(r), [sp.MSG_NO_SEGMENTOS + "NO_EXISTE, otro_x"])          # paso 7: segmentos primero
+        r = run(rxlsx([rrow(lin="LIN_X", cl="CL_X", rc="RC_X")]))
+        self.assertEqual(msgs(r), [sp.MSG_NO_LINEAS + "LIN_X"])                          # paso 7: lineas
+        r = run(rxlsx([rrow(cl="CL_X", rc="RC_X"), rrow(cl="CL_Y", rango=1)]))
+        self.assertEqual(msgs(r), [sp.MSG_NO_CLUSTERS + "CL_X, CL_Y"])                   # paso 8: clusteres
+        r = run(rxlsx([rrow(rc="RC_X")]))
+        self.assertEqual(msgs(r), [sp.MSG_NO_RANGOS_CLUSTER + "RC_X"])
 
     def test_catalogos_vienen_del_repositorio(self):
         repo = InMemoryRpActualRepository(clusters=["OTRO"], rangos_cluster=["RX"])
@@ -72,30 +95,65 @@ class EstructuraTest(unittest.TestCase):
         self.assertEqual(repo.get_all({}, 1, 10)[0][0].cluster, "OTRO")  # se guarda la escritura del catalogo
 
 
-class RangosTest(unittest.TestCase):  # S020-5
+class RangosTest(unittest.TestCase):  # S020-5: los valida el SP (paso 5)
     def test_limites_del_rango_inferior(self):
         self.assertTrue(run(rxlsx([rrow(rango=-9999999999)])).ok)
         self.assertTrue(run(rxlsx([rrow(rango=100)])).ok)
-        self.assertEqual(s.codes(run(rxlsx([rrow(rango=-10000000000)]))), ["VALOR_INVALIDO"])
-        self.assertEqual(s.codes(run(rxlsx([rrow(rango=100.0001)]))), ["VALOR_INVALIDO"])
+        self.assertEqual(msgs(run(rxlsx([rrow(rango=-10000000000)]))), [sp.MSG_RANGO])
+        self.assertEqual(msgs(run(rxlsx([rrow(rango=100.0001)]))), [sp.MSG_RANGO])
 
     def test_otros_campos(self):
-        for kw in (dict(piso=-101), dict(piso=101), dict(techo=-1), dict(techo=100.5), dict(pa=101, pn=-1), dict(rango=1.23456), dict(techo="abc")):
-            self.assertIn("VALOR_INVALIDO", s.codes(run(rxlsx([rrow(**kw)]))), kw)
+        cases = ((dict(piso=-101), sp.MSG_PISO), (dict(piso=101), sp.MSG_PISO), (dict(techo=-1), sp.MSG_TECHO),
+                 (dict(techo=100.5), sp.MSG_TECHO), (dict(pa=101, pn=-1), sp.MSG_POND), (dict(rango=1.23456), sp.MSG_DECIMALS),
+                 (dict(techo="abc"), sp.MSG_REQUIRED))
+        for kw, msg in cases:
+            r = run(rxlsx([rrow(**kw)]))
+            self.assertEqual((s.codes(r), msgs(r)), (["VALIDACION_SP"], [msg]), kw)
         self.assertTrue(run(rxlsx([rrow(piso=-100, techo=100, rango="-12.5%")])).ok)
 
-    def test_rango_configurable(self):
-        with flags_env(rango_inferior_min="-100"):
-            self.assertEqual(s.codes(run(rxlsx([rrow(rango=-101)]))), ["VALOR_INVALIDO"])
+    def test_coma_decimal_y_porcentaje(self):
+        repo = InMemoryRpActualRepository()
+        self.assertTrue(run(rxlsx([rrow(rango="12,5", pa="60,5%", pn="39,5 %")]), repo).ok)
+        it = repo.get_all({}, 1, 10)[0][0]
+        self.assertEqual((it.rango_inferior, it.pond_actual, it.pond_nuevo), (Decimal("12.5"), Decimal("60.5"), Decimal("39.5")))
+
+    def test_orden_de_pasos_un_solo_mensaje_el_primero_que_falla(self):
+        rows = [rrow(rango=-10000000000, seg="NO_EXISTE"), rrow(rango=1, techo=200)]
+        self.assertEqual(msgs(run(rxlsx(rows))), [sp.MSG_RANGO])                       # paso 5 (rango) antes que 5 (techo) y 7
+        rows = [rrow(seg="NO_EXISTE", rango=1), rrow(seg="NO_EXISTE", rango=1)]   # llave repetida Y segmento inexistente
+        self.assertEqual(msgs(run(rxlsx(rows))), [sp.MSG_NO_SEGMENTOS + "NO_EXISTE"])  # catalogos (7) antes que duplicados (10)
 
 
 class DuplicadoTest(unittest.TestCase):  # CA2 + S0
-    def test_mensaje_con_los_5_campos(self):
+    def test_mensaje_s0_v2_con_los_5_campos(self):
         r = run(rxlsx([rrow(rango=-2.5), rrow(rango=-2.5)]))
         self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
-        self.assertEqual(r.errors[0]["fila"], 3)
-        self.assertEqual(r.errors[0]["mensaje"],
-                         "El registro que intenta cargar ya existe para la llave %s - %s - -2.5 - %s - %s" % (S1, L1, C1, R1))
+        self.assertIsNone(r.errors[0]["fila"])   # el SP da un solo mensaje, sin numero de fila
+        self.assertEqual(r.errors[0]["mensaje"], dup_msg(rango="-2.5"))
+
+    def test_mismo_mensaje_en_el_archivo_y_contra_la_tabla(self):
+        repo = InMemoryRpActualRepository()
+        self.assertTrue(run(rxlsx([rrow(rango=-2.5)]), repo).ok)
+        items = json.dumps([{"Segmento": S1, "Linea": L1, "RangoInferiorRpActual": "-2.5", "Cluster": C1, "RangoCluster": R1,
+                             "PisoRpActual": "-5", "TechoRpActual": "5", "PondPortafolioActual": "60",
+                             "PondPortafolioNuevo": "40", "UserName": "u", "ProcessedDate": "2026-12-18T10:00:00.000"}])
+        now = datetime(2026, 12, 18, 10, 0, 0)
+        vs_table = repo.merge(items, False, "u", "t.xlsx", now)                # @truncate = 0: paso 11
+        self.assertEqual((vs_table.ok, vs_table.message, vs_table.insertados), (False, dup_msg(rango="-2.5"), None))
+        in_file = repo.merge(json.dumps(json.loads(items) * 2), True, "u", "t.xlsx", now)   # paso 10 (con @truncate = 1)
+        self.assertEqual(in_file.message, vs_table.message)
+        replaced = repo.merge(items, True, "u", "t.xlsx", now)                 # @truncate = 1 no revisa la tabla (paso 11 no corre)
+        self.assertEqual((replaced.ok, replaced.insertados, replaced.actualizados, replaced.afectados), (True, 1, 0, 1))
+        self.assertIsNone(replaced.message)
+
+    def test_truncate_cero_inserta_solo_lo_que_no_existe(self):
+        repo = InMemoryRpActualRepository()
+        self.assertTrue(run(rxlsx([rrow(rango=1)]), repo).ok)
+        base = {"Segmento": S1, "Linea": L1, "Cluster": C1, "RangoCluster": R1, "PisoRpActual": "-5", "TechoRpActual": "5",
+                "PondPortafolioActual": "60", "PondPortafolioNuevo": "40", "UserName": "u", "ProcessedDate": "2026-12-18T10:00:00.000"}
+        r = repo.merge(json.dumps([dict(base, RangoInferiorRpActual="2")]), False, "u", "t.xlsx", datetime(2026, 12, 18, 10))
+        self.assertTrue(r.ok)
+        self.assertEqual((r.insertados, repo.get_all({}, 1, 10)[1]), (1, 2))
 
     def test_la_llave_incluye_cada_campo(self):
         base = rrow(rango=5)
@@ -104,9 +162,9 @@ class DuplicadoTest(unittest.TestCase):  # CA2 + S0
             with flags_env(escala_agrupar_por=["segmento", "linea", "cluster", "rango_cluster"]):
                 self.assertTrue(run(rxlsx([base, other])).ok, other)
 
-    def test_duplicado_sin_distinguir_mayusculas_y_decimales_equivalentes(self):
+    def test_duplicado_sin_distinguir_mayusculas_y_decimales_equivalentes(self):  # UPPER(LTRIM(RTRIM())) en el SP
         r = run(rxlsx([rrow(rango=5), rrow(seg=S1.lower(), rango="5.0")]))
-        self.assertEqual(s.codes(r), ["LLAVE_DUPLICADA"])
+        self.assertEqual((s.codes(r), msgs(r)), (["LLAVE_DUPLICADA"], [dup_msg(rango="5")]))   # canonico del catalogo
 
 
 class EscalaTest(unittest.TestCase):  # S020-2
@@ -117,7 +175,7 @@ class EscalaTest(unittest.TestCase):  # S020-2
     def test_repetido_en_mismo_cluster_y_rango_cluster_se_rechaza(self):
         r = run(rxlsx([rrow(rango=10), rrow(rango=30), rrow(seg="SEG_FICTICIO_B", rango=10)]))
         self.assertEqual(s.codes(r), ["ESCALA_RANGO_REPETIDO"])
-        self.assertEqual(r.errors[0]["fila"], 4)
+        self.assertEqual(r.errors[0]["fila"], 4)   # la escala es del caso de uso: si informa fila
         self.assertIn("filas 2 y 4", r.errors[0]["mensaje"])
 
     def test_mismo_rango_en_otro_cluster_o_rango_cluster_es_valido(self):
@@ -237,7 +295,8 @@ class FixturesTest(unittest.TestCase):
 
     def test_duplicados(self):
         r = self.go("rp_actual_duplicados.xlsx")
-        self.assertEqual([(e["codigo"], e["fila"]) for e in r.errors], [("LLAVE_DUPLICADA", 6)])
+        self.assertEqual([(e["codigo"], e["fila"]) for e in r.errors], [("LLAVE_DUPLICADA", None)])
+        self.assertTrue(r.errors[0]["mensaje"].startswith(DUP + "Segmento="))
 
     def test_columnas(self):
         self.assertEqual(s.codes(self.go("rp_actual_columna_faltante.xlsx")), ["COLUMNA_FALTANTE"])
@@ -255,13 +314,31 @@ class FixturesTest(unittest.TestCase):
         self.assertEqual([(e["codigo"], e["fila"]) for e in r.errors], [("PONDERACION_NO_SUMA_100", 2), ("PONDERACION_NO_SUMA_100", 4)])
 
     def test_fuera_de_rango(self):
-        r = self.go("rp_actual_fuera_de_rango.xlsx")
-        self.assertEqual([e["fila"] for e in r.errors], [2, 3, 5, 6, 6, 7, 8])  # la fila 4 (-9999999999) es valida
-        self.assertEqual(set(s.codes(r)), {"VALOR_INVALIDO"})
+        r = self.go("rp_actual_fuera_de_rango.xlsx")   # el SP da un solo mensaje: el primer paso que falla (rango inferior)
+        self.assertEqual([(e["codigo"], e["fila"], e["mensaje"]) for e in r.errors], [("VALIDACION_SP", None, sp.MSG_RANGO)])
 
-    def test_validate_file_es_pura(self):
-        recs, errs = validate_file(s.fixture("rp_actual_valido.xlsx"), InMemoryRpActualRepository().get_catalogs())
-        self.assertEqual((len(recs), errs), (36, []))
+    def test_read_items_es_puro(self):
+        items, rows, errs = read_items(s.fixture("rp_actual_valido.xlsx"), "u", datetime(2026, 12, 18, 10))
+        self.assertEqual((len(items), len(rows), errs), (36, 36, []))
+        self.assertEqual(set(items[0]), {"Segmento", "Linea", "RangoInferiorRpActual", "Cluster", "RangoCluster", "PisoRpActual",
+                                         "TechoRpActual", "PondPortafolioActual", "PondPortafolioNuevo", "UserName", "ProcessedDate"})
+
+
+class SpDobleTest(unittest.TestCase):
+    """El doble del SP directamente (mismos pasos 1 a 14 que db/sql/24_...sql)."""
+    CAT = dict(segmentos=["S"], lineas=["L"], clusters=["C"], rangos_cluster=["R"], table=[], now=datetime(2026, 12, 18))
+
+    def test_json_invalido_y_archivo_sin_registros(self):
+        for raw, msg in (("no es json", sp.MSG_JSON), (None, sp.MSG_JSON), ("[]", sp.MSG_EMPTY)):
+            res, new = sp.run(raw, True, **self.CAT)
+            self.assertEqual((res.ok, res.message, res.insertados, res.actualizados, res.afectados, new), (False, msg, None, None, None, None))
+
+    def test_exito_contrato_de_salida(self):
+        item = {"Segmento": " s ", "Linea": "l", "RangoInferiorRpActual": "-5.5", "Cluster": "c", "RangoCluster": "r", "PisoRpActual": "-1",
+                "TechoRpActual": "10%", "PondPortafolioActual": "60", "PondPortafolioNuevo": "40"}
+        res, new = sp.run(json.dumps([item]), True, **self.CAT)
+        self.assertEqual((res.ok, res.message, res.insertados, res.actualizados, res.afectados), (True, None, 1, 0, 1))
+        self.assertEqual((new[0]["segmento"], new[0]["rango"], new[0]["techo"]), ("S", Decimal("-0.055"), Decimal("0.1")))
 
 
 class HttpTest(unittest.TestCase):
